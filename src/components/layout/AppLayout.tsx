@@ -9,6 +9,7 @@ import { RearSuspensionPanel } from '@/components/panels/RearSuspensionPanel'
 import { SetupPanel } from '@/components/panels/SetupPanel'
 import { AnalysisPanel } from '@/components/panels/AnalysisPanel'
 import { SuspensionViewport } from '@/components/viewport/SuspensionViewport'
+import { TwoDViewer } from '@/components/viewer/TwoDViewer'
 import { cn } from '@/lib/utils'
 
 interface AppLayoutProps {
@@ -39,8 +40,15 @@ export function AppLayout({ backendReady, lastError }: AppLayoutProps) {
           </div>
         )}
 
+        {/* ── 2D Viewer tab: full-width drawing canvas ── */}
+        {activeTab === 'viewer' && (
+          <div className="flex-1 overflow-hidden">
+            <TwoDViewer />
+          </div>
+        )}
+
         {/* ── All other tabs: sidebar + viewport ── */}
-        {activeTab !== 'analysis' && (
+        {activeTab !== 'analysis' && activeTab !== 'viewer' && (
           <>
             {/* Left sidebar: input panel */}
             <motion.aside

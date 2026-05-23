@@ -17,6 +17,7 @@ import { WheelsFolder }       from './WheelsFolder'
 import { CoiloverFolder }     from './CoiloverFolder'
 import { UBarFolder }         from './UBarFolder'
 import { StiffnessFolder }    from './StiffnessFolder'
+import { SteeringFolder }     from './SteeringFolder'
 
 type Axle = 'front' | 'rear'
 
@@ -68,6 +69,15 @@ const FOLDERS: FolderDef[] = [
     label: 'Stiffness',
     badge: 'v0.2',
     component: StiffnessFolder,
+    defaultOpen: false,
+  },
+]
+
+const FRONT_ONLY_FOLDERS: FolderDef[] = [
+  {
+    id: 'steering',
+    label: 'Steering',
+    component: SteeringFolder,
     defaultOpen: false,
   },
 ]
@@ -128,9 +138,13 @@ function AccordionItem({
 // ---------------------------------------------------------------------------
 
 export function SuspensionAccordion({ axle }: Props) {
+  const allFolders = axle === 'front'
+    ? [...FOLDERS, ...FRONT_ONLY_FOLDERS]
+    : FOLDERS
+
   return (
     <div className="divide-y-0">
-      {FOLDERS.map((folder) => (
+      {allFolders.map((folder) => (
         <AccordionItem key={folder.id} folder={folder} axle={axle} />
       ))}
     </div>

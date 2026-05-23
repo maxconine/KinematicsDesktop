@@ -103,7 +103,8 @@ export interface SuspensionStore {
   units:              Units;
 
   // ---- Steering input (viewport) --------------------------------------
-  steerAngleDeg:      number;   // -30 to +30 deg wheel angle
+  steerAngleDeg:       number;   // -180 to +180 deg steering wheel rotation
+  steeringRackRatio:   number;   // mm of rack travel per degree of steering wheel rotation
 
   // ---- Project data ---------------------------------------------------
   setup:              SetupConfig;
@@ -168,6 +169,7 @@ export interface SuspensionStore {
   setSidebarCollapsed:  (v: boolean) => void;
   setViewport:          (settings: Partial<ViewportSettings>) => void;
   setSteerAngle:        (deg: number) => void;
+  setSteeringRackRatio: (ratio: number) => void;
 
   updateSetup:          (patch: Partial<SetupConfig>) => void;
   updateHardpoint:      (
@@ -238,6 +240,7 @@ export const useSuspensionStore = create<SuspensionStore>()(
     lastError:         null,
     units:             'mm',
     steerAngleDeg:     0,
+    steeringRackRatio: 40 / 180,   // 40 mm rack travel at full 180° lock = ~0.222 mm/deg
 
     // ---- Initial project data --------------------------------------------
     setup: DEFAULT_SETUP,
@@ -322,6 +325,9 @@ export const useSuspensionStore = create<SuspensionStore>()(
       set((s) => { s.steerAngleDeg = deg; });
       // Trigger a re-solve on steer angle change (debounced in the component)
     },
+
+    setSteeringRackRatio: (ratio) =>
+      set((s) => { s.steeringRackRatio = ratio; }),
 
     setUnits: (u) => set((s) => { s.units = u; }),
 
@@ -459,7 +465,7 @@ export const useSuspensionStore = create<SuspensionStore>()(
       // Full-car solve
       try {
         const hp = get().hardpoints;
-        const rack = (get().steerAngleDeg / 180) * 40; // map steer angle → rack travel
+        const rack = get().steerAngleDeg * get().steeringRackRatio;
         const fullCar = await api.solveFullCar(hp, rack, get().setup.cg_height_mm, get().setup.wheelbase_mm);
         set((s) => { s.metrics.fullCar = fullCar; });
       } catch (e) {
@@ -472,7 +478,7 @@ export const useSuspensionStore = create<SuspensionStore>()(
       set((s) => { s.isSolving = true; });
       try {
         const hp = get().hardpoints;
-        const rack = (get().steerAngleDeg / 180) * 40;
+        const rack = get().steerAngleDeg * get().steeringRackRatio;
         const front = await api.solveAxle(hp.front_left, hp.front_right, rack);
         set((s) => { s.metrics.front = front; s.lastError = null; });
       } catch (e) {

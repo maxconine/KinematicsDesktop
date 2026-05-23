@@ -117,6 +117,8 @@ function NumericRow({
             const n = parseFloat(e.target.value)
             if (!isNaN(n)) onChange(fromInput(n))
           }}
+          onFocus={(e) => e.target.select()}
+          onClick={(e) => (e.target as HTMLInputElement).select()}
           className="w-20 bg-violet-50 border border-violet-200 rounded text-[10px] px-1.5 py-0.5
                      text-right text-violet-900 outline-none focus:border-violet-500"
         />

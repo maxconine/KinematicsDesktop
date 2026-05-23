@@ -32,6 +32,11 @@ function sae2threeArr(pt: [number, number, number]): [number, number, number] {
   return [pt[0], pt[2], -pt[1]]
 }
 
+/** Clamp a THREE.Vector3 so it never renders below the ground plane (y ≥ 0). */
+function clampAboveGround(pt: THREE.Vector3): THREE.Vector3 {
+  return new THREE.Vector3(pt.x, Math.max(0, pt.y), pt.z)
+}
+
 // ---------------------------------------------------------------------------
 // Tube between two 3D points (cylinder aligned between start–end)
 // ---------------------------------------------------------------------------
@@ -190,13 +195,11 @@ function WheelAssembly({
         <meshStandardMaterial color={rimColor} roughness={0.25} metalness={0.88} side={THREE.FrontSide} />
       </mesh>
 
-      {/* ── Rim face plates (outboard + inboard discs) ── */}
-      {[-1, 1].map((sign) => (
-        <mesh key={sign} rotation={[-Math.PI / 2, 0, 0]} position={[0, sign * sectionWidth * 0.41, 0]}>
-          <ringGeometry args={[rimRadius * 0.17, rimRadius, 32]} />
-          <meshStandardMaterial color={rimColor} roughness={0.2} metalness={0.9} side={THREE.DoubleSide} />
-        </mesh>
-      ))}
+      {/* ── Rim face plate (outboard disc only — inboard is open to show upright) ── */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, sectionWidth * 0.41, 0]}>
+        <ringGeometry args={[rimRadius * 0.17, rimRadius, 32]} />
+        <meshStandardMaterial color={rimColor} roughness={0.2} metalness={0.9} side={THREE.DoubleSide} />
+      </mesh>
 
       {/* ── 5 spokes ── */}
       {Array.from({ length: spokeCount }).map((_, i) => {
@@ -287,15 +290,26 @@ function CornerGeometry({
   const tro = rotKP(tro0)
   const wc  = rotKP(wc0)
 
-  // ── Wheel spin axis (lateral outboard direction, rotated with steer) ──
+  // ── Wheel spin axis (lateral outboard direction, rotated with camber & steer) ──
   // SAE: left wheel outboard = +Y, right = -Y
   // THREE: left = [0,0,-1], right = [0,0,+1]
+  //
+  // Camber rotation is about the SAE X axis (= THREE X axis, forward).
+  // For the left wheel:  rotate by +camberRad (negative camber tilts outboard end down → inward lean)
+  // For the right wheel: rotate by -camberRad (mirror symmetry)
   const baseSpinAxis = new THREE.Vector3(0, 0, side === 'left' ? -1 : 1)
   const spinAxis = useMemo(() => {
-    if (Math.abs(steerRad) < 1e-6) return baseSpinAxis.clone()
-    return baseSpinAxis.clone().applyQuaternion(steerQuat).normalize()
+    const camberRad  = (wheelCfg.static_camber_deg * Math.PI) / 180
+    const camberSign = side === 'left' ? 1 : -1
+    const camberQ    = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(1, 0, 0),
+      camberSign * camberRad,
+    )
+    let axis = baseSpinAxis.clone().applyQuaternion(camberQ)
+    if (Math.abs(steerRad) >= 1e-6) axis = axis.applyQuaternion(steerQuat)
+    return axis.normalize()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [steerQuat, side])
+  }, [steerQuat, side, wheelCfg.static_camber_deg, steerRad])
 
   // Midpoint of kingpin axis (for spindle root)
   const kpMid = lbj0.clone().add(ubj).multiplyScalar(0.5)
@@ -366,13 +380,13 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
   const viewport      = useSuspensionStore((s) => s.viewport)
   const colors        = useSuspensionStore((s) => s.colors[axle])
   const steerAngleDeg = useSuspensionStore((s) => s.steerAngleDeg)
+  const rackRatio     = useSuspensionStore((s) => s.steeringRackRatio)
 
   const lhp = axle === 'front' ? hardpoints.front_left  : hardpoints.rear_left
   const rhp = axle === 'front' ? hardpoints.front_right : hardpoints.rear_right
 
-  // Rack travel in mm: 1 full steering-wheel rotation (360°) = lock-to-lock
-  // steerAngleDeg: −180 to +180 → rack: −40 to +40 mm
-  const rackMm = axle === 'front' ? (steerAngleDeg / 180) * 40 : 0
+  // Rack travel in mm = steering wheel angle × rack ratio (mm/deg)
+  const rackMm = axle === 'front' ? steerAngleDeg * rackRatio : 0
 
   // Per-corner steer angles from solver (Ackermann geometry)
   // Left: +steerDeg rotation about KP; Right: −steerDeg rotation about KP
@@ -382,10 +396,15 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
   const leftSteerDeg  = metrics?.left.steer_angle_deg   ?? approxWheelAngle
   const rightSteerDeg = -(metrics?.right.steer_angle_deg ?? approxWheelAngle)
 
-  // Roll centre
-  const rcPoint  = metrics ? sae2three(metrics.roll_center_point as Vec3) : null
-  const licPoint = metrics ? sae2three(metrics.left.instant_center  as Vec3) : null
-  const ricPoint = metrics ? sae2three(metrics.right.instant_center as Vec3) : null
+  // Roll centre — clamp above ground so markers never sink below grade
+  const rcPoint  = metrics ? clampAboveGround(sae2three(metrics.roll_center_point as Vec3)) : null
+  const licPoint = metrics ? clampAboveGround(sae2three(metrics.left.instant_center  as Vec3)) : null
+  const ricPoint = metrics ? clampAboveGround(sae2three(metrics.right.instant_center as Vec3)) : null
+
+  // Raw SAE coords for label display (use original, not clamped, to show true values)
+  const rcSAE  = metrics?.roll_center_point   as Vec3 | undefined
+  const licSAE = metrics?.left.instant_center  as Vec3 | undefined
+  const ricSAE = metrics?.right.instant_center as Vec3 | undefined
 
   // Steering rack tube: both tri points translate with the rack
   const rackL = sae2three([lhp.tri[0], (lhp.tri as Vec3)[1] + rackMm, (lhp.tri as Vec3)[2]])
@@ -419,8 +438,9 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
             <meshStandardMaterial color="#ec4899" emissive="#ec4899" emissiveIntensity={0.5} transparent opacity={0.85} />
           </mesh>
           <Html position={rcPoint}>
-            <div className="text-[9px] font-semibold text-pink-600 bg-white/90 px-1.5 py-0.5 rounded-full border border-pink-200 whitespace-nowrap pointer-events-none shadow-sm">
-              RC {metrics ? `${metrics.roll_center_height_mm.toFixed(0)} mm` : ''}
+            <div className="text-[9px] font-semibold text-pink-600 bg-white/90 px-1.5 py-0.5 rounded-md border border-pink-200 whitespace-nowrap pointer-events-none shadow-sm leading-tight ml-3">
+              <div>RC  Z={rcSAE ? rcSAE[2].toFixed(0) : '—'} mm</div>
+              <div className="text-pink-400 font-normal">Y={rcSAE ? rcSAE[1].toFixed(0) : '—'} mm</div>
             </div>
           </Html>
         </group>
@@ -428,16 +448,32 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
 
       {/* Instant centers */}
       {viewport.showInstantCenter && licPoint && (
-        <mesh position={licPoint}>
-          <sphereGeometry args={[12, 12, 12]} />
-          <meshStandardMaterial color="#06b6d4" emissive="#0891b2" emissiveIntensity={0.5} transparent opacity={0.75} />
-        </mesh>
+        <group>
+          <mesh position={licPoint}>
+            <sphereGeometry args={[12, 12, 12]} />
+            <meshStandardMaterial color="#06b6d4" emissive="#0891b2" emissiveIntensity={0.5} transparent opacity={0.75} />
+          </mesh>
+          <Html position={licPoint}>
+            <div className="text-[9px] font-semibold text-cyan-600 bg-white/90 px-1.5 py-0.5 rounded-md border border-cyan-200 whitespace-nowrap pointer-events-none shadow-sm leading-tight ml-2">
+              <div>IC-L  Z={licSAE ? licSAE[2].toFixed(0) : '—'} mm</div>
+              <div className="text-cyan-400 font-normal">Y={licSAE ? licSAE[1].toFixed(0) : '—'} mm</div>
+            </div>
+          </Html>
+        </group>
       )}
       {viewport.showInstantCenter && ricPoint && (
-        <mesh position={ricPoint}>
-          <sphereGeometry args={[12, 12, 12]} />
-          <meshStandardMaterial color="#06b6d4" emissive="#0891b2" emissiveIntensity={0.5} transparent opacity={0.75} />
-        </mesh>
+        <group>
+          <mesh position={ricPoint}>
+            <sphereGeometry args={[12, 12, 12]} />
+            <meshStandardMaterial color="#06b6d4" emissive="#0891b2" emissiveIntensity={0.5} transparent opacity={0.75} />
+          </mesh>
+          <Html position={ricPoint}>
+            <div className="text-[9px] font-semibold text-cyan-600 bg-white/90 px-1.5 py-0.5 rounded-md border border-cyan-200 whitespace-nowrap pointer-events-none shadow-sm leading-tight ml-2">
+              <div>IC-R  Z={ricSAE ? ricSAE[2].toFixed(0) : '—'} mm</div>
+              <div className="text-cyan-400 font-normal">Y={ricSAE ? ricSAE[1].toFixed(0) : '—'} mm</div>
+            </div>
+          </Html>
+        </group>
       )}
     </group>
   )

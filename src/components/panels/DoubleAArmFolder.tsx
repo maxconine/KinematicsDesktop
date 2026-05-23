@@ -139,6 +139,8 @@ function XYZInput({
               step={units === 'in' ? 0.001 : 0.1}
               value={toDisplay(value[i as 0 | 1 | 2])}
               onChange={(e) => handleChange(i as 0 | 1 | 2, e.target.value)}
+              onFocus={(e) => e.target.select()}
+              onClick={(e) => (e.target as HTMLInputElement).select()}
               disabled={locked}
               className={cn(
                 'w-full bg-violet-50 border rounded text-[10px] px-1 py-0.5',

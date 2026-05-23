@@ -1,13 +1,14 @@
 import { useSuspensionStore } from '@/stores/suspensionStore'
 import { cn } from '@/lib/utils'
 import type { AxleTab } from '@/lib/types'
-import { ChevronLeft, ChevronRight, BarChart3, Car, TrendingUp } from 'lucide-react'
+import { ChevronLeft, ChevronRight, BarChart3, Car, TrendingUp, Ruler } from 'lucide-react'
 
 const TABS: { id: AxleTab; label: string; icon: React.ReactNode }[] = [
   { id: 'front',    label: 'Front Suspension', icon: <FrontIcon /> },
   { id: 'rear',     label: 'Rear Suspension',  icon: <RearIcon /> },
   { id: 'fullcar',  label: '3D Full Car',       icon: <Car size={13} /> },
   { id: 'analysis', label: 'Analysis',          icon: <TrendingUp size={13} /> },
+  { id: 'viewer',   label: '2D Viewer',         icon: <Ruler size={13} /> },
 ]
 
 export function TabBar() {
