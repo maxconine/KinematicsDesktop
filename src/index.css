@@ -1,0 +1,157 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Purple-tinted light mode design system */
+    --background:       248 246 255;   /* warm white with violet tint */
+    --foreground:       24  10  60;    /* deep violet-black */
+
+    --card:             255 255 255;
+    --card-foreground:  24  10  60;
+
+    --popover:          255 255 255;
+    --popover-foreground: 24 10 60;
+
+    --primary:          139 92  246;   /* violet-500 */
+    --primary-foreground: 250 245 255;
+
+    --secondary:        237 233 254;   /* violet-100 */
+    --secondary-foreground: 109 40  217;   /* violet-700 */
+
+    --muted:            243 240 255;
+    --muted-foreground: 109 40  217;
+
+    --accent:           221 214 254;   /* violet-200 */
+    --accent-foreground: 91  33 182;
+
+    --destructive:      239 68  68;
+    --destructive-foreground: 255 255 255;
+
+    --border:           221 214 254;   /* violet-200 */
+    --input:            221 214 254;
+    --ring:             139 92  246;
+
+    --radius: 0.625rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden; /* Desktop app — no scrollbars on body */
+  }
+  html {
+    height: 100%;
+  }
+  #root {
+    height: 100vh;
+    overflow: hidden;
+  }
+}
+
+@layer components {
+  /* ---- Metric display rows ------------------------------------------- */
+  .metric-row {
+    @apply flex items-center justify-between py-1.5 px-3
+           rounded-md text-sm
+           bg-white/60 border border-violet-100/60
+           hover:bg-violet-50/50 transition-colors;
+  }
+  .metric-label {
+    @apply text-violet-700/80 font-medium text-xs tracking-wide;
+  }
+  .metric-value {
+    @apply font-mono text-xs font-semibold text-violet-900;
+  }
+  .metric-value-good  { @apply text-emerald-600; }
+  .metric-value-warn  { @apply text-amber-500; }
+  .metric-value-error { @apply text-red-500; }
+
+  /* ---- Glassmorphism panel ------------------------------------------- */
+  .glass-panel {
+    @apply bg-white/80 backdrop-blur-sm
+           border border-violet-200/60
+           rounded-xl shadow-glass;
+  }
+  .glass-panel-lg {
+    @apply bg-white/90 backdrop-blur-md
+           border border-violet-200/80
+           rounded-2xl shadow-glass-lg;
+  }
+
+  /* ---- Input number field -------------------------------------------- */
+  .input-coord {
+    @apply w-full h-7 px-2
+           bg-violet-50/60 border border-violet-200/80
+           rounded-md font-mono text-xs text-violet-900
+           focus:outline-none focus:ring-1 focus:ring-violet-400 focus:border-violet-400
+           hover:border-violet-300 transition-colors;
+  }
+
+  /* ---- Joint indicator pill ------------------------------------------ */
+  .joint-pill {
+    @apply inline-flex items-center gap-1.5 px-2 py-0.5
+           rounded-full text-xs font-medium
+           bg-violet-100 text-violet-700
+           cursor-pointer select-none
+           hover:bg-violet-200 transition-colors;
+  }
+  .joint-pill-selected {
+    @apply bg-violet-600 text-white shadow-sm;
+  }
+  .joint-pill-locked {
+    @apply bg-amber-100 text-amber-700
+           hover:bg-amber-200;
+  }
+
+  /* ---- Tab bar ------------------------------------------------------- */
+  .app-tab {
+    @apply relative flex items-center gap-2 px-4 py-2.5
+           text-sm font-medium rounded-t-lg
+           text-violet-600/70
+           hover:text-violet-800 hover:bg-violet-50/60
+           transition-all duration-150 cursor-pointer select-none;
+  }
+  .app-tab-active {
+    @apply text-violet-900 bg-white
+           shadow-[0_-1px_0_0_rgba(139,92,246,0.15),0_0_0_1px_rgba(221,214,254,0.8)];
+  }
+  .app-tab-active::after {
+    content: '';
+    @apply absolute bottom-0 left-0 right-0 h-0.5 bg-violet-500 rounded-t;
+  }
+
+  /* ---- Sidebar section title ---------------------------------------- */
+  .sidebar-section {
+    @apply text-[10px] font-semibold uppercase tracking-widest
+           text-violet-400/80 px-3 pt-3 pb-1;
+  }
+
+  /* ---- Status dot ---------------------------------------------------- */
+  .status-dot-ok     { @apply w-2 h-2 rounded-full bg-emerald-400; }
+  .status-dot-warn   { @apply w-2 h-2 rounded-full bg-amber-400; }
+  .status-dot-error  { @apply w-2 h-2 rounded-full bg-red-400; }
+  .status-dot-idle   { @apply w-2 h-2 rounded-full bg-violet-300; }
+
+  /* ---- Scrollbar styling (webkit) ----------------------------------- */
+  .custom-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+  .custom-scroll::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  .custom-scroll::-webkit-scrollbar-thumb {
+    @apply bg-violet-300/60 rounded-full;
+  }
+  .custom-scroll::-webkit-scrollbar-thumb:hover {
+    @apply bg-violet-400/80;
+  }
+}

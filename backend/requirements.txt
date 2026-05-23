@@ -1,0 +1,25 @@
+# KinematicsDesktop Python backend dependencies
+# Tested on Python 3.14 (macOS Apple Silicon)
+
+# Web framework — FastAPI 0.115+ ships its own pydantic v2 shim;
+# use >=0.115 so it accepts pydantic 2.11+
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.6
+
+# Pydantic 2.11+ is the first release with CPython 3.14 pre-built wheels.
+# Avoid pinning to 2.8.x which requires building pydantic-core from source on 3.14.
+pydantic>=2.11.0
+
+# Scientific stack — no strict upper bound; numpy 2.x and scipy 1.14+ both
+# ship universal2 / arm64 wheels for Python 3.14
+numpy>=2.0.0
+scipy>=1.14.0
+
+# --- Deferred until Python 3.14 wheels are available ---
+# build123d (OpenCASCADE parametric geometry) requires Python <3.14 today.
+# Uncomment once upstream ships 3.14 wheels:
+# build123d>=0.7.0
+
+# PyInstaller sidecar bundler — 3.14 support landed in 6.11+
+# Uncomment when ready to ship the Tauri binary:
+# pyinstaller>=6.11.0
