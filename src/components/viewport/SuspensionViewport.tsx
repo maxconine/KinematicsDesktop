@@ -15,7 +15,7 @@ import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
   OrbitControls, GizmoHelper, GizmoViewport, Grid,
-  ContactShadows,
+  ContactShadows, OrthographicCamera, PerspectiveCamera,
 } from '@react-three/drei'
 import { useSuspensionStore } from '@/stores/suspensionStore'
 import { CarModel } from './CarModel'
@@ -29,6 +29,7 @@ export function SuspensionViewport() {
   const backendReady  = useSuspensionStore((s) => s.backendReady)
   const activeTab     = useSuspensionStore((s) => s.activeTab)
   const viewport      = useSuspensionStore((s) => s.viewport)
+  const setViewport   = useSuspensionStore((s) => s.setViewport)
 
   const handleSteerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const deg = parseFloat(e.target.value)
@@ -45,6 +46,25 @@ export function SuspensionViewport() {
         style={{ background: 'transparent' }}
       >
         <Suspense fallback={null}>
+          {/* Camera — perspective or orthographic */}
+          {viewport.isOrthographic ? (
+            <OrthographicCamera
+              makeDefault
+              position={[0, -2500, 800]}
+              zoom={0.35}
+              near={1}
+              far={20000}
+            />
+          ) : (
+            <PerspectiveCamera
+              makeDefault
+              position={[0, -2500, 800]}
+              fov={35}
+              near={1}
+              far={20000}
+            />
+          )}
+
           {/* Lighting */}
           <ambientLight intensity={0.7} />
           <directionalLight

@@ -11,8 +11,6 @@
  *   – Each tri (inner tie-rod end) moves with the rack
  *   – Wheel-side points (ubj, tro, wc) rotate about the kingpin axis
  *     by the per-corner steer angle fetched from solver metrics (Ackermann)
- *   – Left rotation sign and right rotation sign are opposite so both
- *     wheels turn the same physical direction
  */
 
 import { useMemo, useCallback } from 'react'
@@ -133,44 +131,38 @@ function Joint({
 }
 
 // ---------------------------------------------------------------------------
-// Wheel assembly: hollow Hoosier-spec tire + spoked rim
+// Wheel assembly
 //
-// The tire cross-section:
-//   - Tread band: thin outer cylinder (tireRadius, treadWidth)
-//   - Sidewalls: two RingGeometry discs (inner=rimRadius, outer=tireRadius)
-//   - Rim barrel: inner cylinder (rimRadius, sectionWidth)
-//   - 5 tapered spokes: tubes hub→rim
-//   - Centre hub
-//
-// The hollow centre is the "cutout" the upright/spindle passes through.
+// showInternals = false  →  clean visible tire only (no hub/spokes/outer disc)
+// showInternals = true   →  full rim detail
+// Interior is always capped with a dark disc so it looks solid.
 // ---------------------------------------------------------------------------
 function WheelAssembly({
   wheelCenterWorld, spinAxis,
   tireRadius, sectionWidth, rimDiameter,
   tireColor = '#1e1b4b', rimColor = '#8b5cf6',
+  showInternals = false,
 }: {
   wheelCenterWorld: THREE.Vector3
-  spinAxis:         THREE.Vector3   // normalised, THREE coords
-  tireRadius:       number          // mm
-  sectionWidth:     number          // mm
-  rimDiameter:      number          // mm
+  spinAxis:         THREE.Vector3
+  tireRadius:       number
+  sectionWidth:     number
+  rimDiameter:      number
   tireColor?:       string
   rimColor?:        string
+  showInternals?:   boolean
 }) {
-  const rimRadius  = rimDiameter / 2
-  const treadW     = sectionWidth * 0.75   // tread contact width
-  const sidewallR  = tireRadius - rimRadius
+  const rimRadius = rimDiameter / 2
+  const treadW    = sectionWidth * 0.75
 
-  // Quaternion: local Y → spinAxis
   const quat = useMemo(() => {
     const q = new THREE.Quaternion()
     q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), spinAxis.clone().normalize())
     return q
   }, [spinAxis])
 
-  // Spokes in local XZ plane (wheel plane after quat applied)
   const spokeCount = 5
-  const spokeW = rimRadius * 0.055
+  const spokeW     = rimRadius * 0.055
 
   return (
     <group position={wheelCenterWorld} quaternion={quat}>
@@ -181,7 +173,7 @@ function WheelAssembly({
         <meshStandardMaterial color={tireColor} roughness={0.92} metalness={0.02} side={THREE.FrontSide} />
       </mesh>
 
-      {/* ── Sidewalls (ring discs, hollow in centre) ── */}
+      {/* ── Sidewalls (rubber ring discs both sides) ── */}
       {[-1, 1].map((sign) => (
         <mesh key={sign} rotation={[-Math.PI / 2, 0, 0]} position={[0, sign * treadW * 0.5, 0]}>
           <ringGeometry args={[rimRadius, tireRadius, 40]} />
@@ -195,27 +187,35 @@ function WheelAssembly({
         <meshStandardMaterial color={rimColor} roughness={0.25} metalness={0.88} side={THREE.FrontSide} />
       </mesh>
 
-      {/* ── Rim face plate (outboard disc only — inboard is open to show upright) ── */}
+      {/* ── Inboard backing cap — solid dark disc so interior looks filled ── */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -sectionWidth * 0.41, 0]}>
+        <circleGeometry args={[rimRadius * 0.98, 32]} />
+        <meshStandardMaterial color="#0f0a1e" roughness={0.6} metalness={0.1} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* ── Outboard rim face disc (always visible) ── */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, sectionWidth * 0.41, 0]}>
         <ringGeometry args={[rimRadius * 0.17, rimRadius, 32]} />
         <meshStandardMaterial color={rimColor} roughness={0.2} metalness={0.9} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* ── 5 spokes ── */}
-      {Array.from({ length: spokeCount }).map((_, i) => {
-        const angle  = (i * 2 * Math.PI) / spokeCount + Math.PI / 2
-        const hubR   = rimRadius * 0.18
-        const outerR = rimRadius * 0.88
-        const s = new THREE.Vector3(Math.cos(angle) * hubR,  0, Math.sin(angle) * hubR)
-        const e = new THREE.Vector3(Math.cos(angle) * outerR, 0, Math.sin(angle) * outerR)
-        return <Tube key={i} start={s} end={e} radius={spokeW} color={rimColor} />
-      })}
-
-      {/* ── Centre hub ── */}
-      <mesh>
-        <cylinderGeometry args={[rimRadius * 0.17, rimRadius * 0.17, sectionWidth * 0.82, 16]} />
-        <meshStandardMaterial color="#2e1065" roughness={0.3} metalness={0.95} />
-      </mesh>
+      {/* ── Rim internals: spokes + hub (toggle) ── */}
+      {showInternals && (
+        <>
+          {Array.from({ length: spokeCount }).map((_, i) => {
+            const angle  = (i * 2 * Math.PI) / spokeCount + Math.PI / 2
+            const hubR   = rimRadius * 0.18
+            const outerR = rimRadius * 0.88
+            const s = new THREE.Vector3(Math.cos(angle) * hubR,  0, Math.sin(angle) * hubR)
+            const e = new THREE.Vector3(Math.cos(angle) * outerR, 0, Math.sin(angle) * outerR)
+            return <Tube key={i} start={s} end={e} radius={spokeW} color={rimColor} />
+          })}
+          <mesh>
+            <cylinderGeometry args={[rimRadius * 0.17, rimRadius * 0.17, sectionWidth * 0.82, 16]} />
+            <meshStandardMaterial color="#2e1065" roughness={0.3} metalness={0.95} />
+          </mesh>
+        </>
+      )}
 
     </group>
   )
@@ -223,28 +223,27 @@ function WheelAssembly({
 
 // ---------------------------------------------------------------------------
 // Single corner geometry
-//
-// Steer physics:
-//   - rackMm: lateral rack travel in SAE mm (+ve = rack moves left = steer left)
-//   - steerDeg: solved per-corner wheel angle in degrees (from backend metrics)
-//     Left corner: apply +steerDeg rotation about KP axis
-//     Right corner: apply -steerDeg rotation about KP axis
-//     Both result in the wheel turning in the same physical direction.
 // ---------------------------------------------------------------------------
 function CornerGeometry({
-  hp, side, axle, steerDeg = 0, rackMm = 0, colors,
+  hp, side, axle, steerDeg = 0, rackMm = 0, colors, showInternals,
 }: {
-  hp:       HardpointData
-  side:     'left' | 'right'
-  axle:     'front' | 'rear'
-  steerDeg?: number
-  rackMm?:   number
-  colors:   { lower_arm: string; upper_arm: string; tierod: string; upright: string }
+  hp:             HardpointData
+  side:           'left' | 'right'
+  axle:           'front' | 'rear'
+  steerDeg?:      number
+  rackMm?:        number
+  colors:         { lower_arm: string; upper_arm: string; tierod: string; upright: string }
+  showInternals:  boolean
 }) {
   const lockedJoints = useSuspensionStore(
     (s) => s.lockedJoints[`${axle}_${side}` as keyof typeof s.lockedJoints]
   )
-  const wheelCfg = useSuspensionStore((s) => s.wheels[axle][side])
+  const wheelCfg  = useSuspensionStore((s) => s.wheels[axle][side])
+  const viewport  = useSuspensionStore((s) => s.viewport)
+  const metrics   = useSuspensionStore((s) => axle === 'front' ? s.metrics.front : s.metrics.rear)
+
+  // Use tire_diameter from wheel config (live update when user changes it)
+  const tireRadius = wheelCfg.tire_diameter_mm / 2
 
   // ── Chassis-side fixed points ──
   const uaf = sae2three(hp.uaf as Vec3)
@@ -253,28 +252,23 @@ function CornerGeometry({
   const lar = sae2three(hp.lar as Vec3)
 
   // ── Inner tie-rod end translates with the rack ──
-  // In SAE: tri.y += rackMm;  in THREE: tri.z -= rackMm
   const triSAE: Vec3 = [hp.tri[0], (hp.tri as Vec3)[1] + rackMm, (hp.tri as Vec3)[2]]
   const tri = sae2three(triSAE)
 
   // ── Wheel-side base points ──
-  const lbj0 = sae2three(hp.lbj as Vec3)   // pivot of KP axis — does not move
+  const lbj0 = sae2three(hp.lbj as Vec3)
   const ubj0 = sae2three(hp.ubj as Vec3)
   const tro0 = sae2three(hp.tro as Vec3)
   const wc0  = sae2three(hp.wc  as Vec3)
 
-  // ── Kingpin axis (LBJ → UBJ, normalised) ──
+  // ── Kingpin axis ──
   const kpDir = useMemo(
     () => ubj0.clone().sub(lbj0).normalize(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lbj0.x, lbj0.y, lbj0.z, ubj0.x, ubj0.y, ubj0.z],
   )
 
-  // ── Rotate wheel-side group about KP axis by steerDeg ──
-  // Left corner: +steerDeg → wheel turns left
-  // Right corner: the sign is already baked in by the caller (−rightSteer)
-  const steerRad = (steerDeg * Math.PI) / 180
-
+  const steerRad  = (steerDeg * Math.PI) / 180
   const steerQuat = useMemo(() => {
     const q = new THREE.Quaternion()
     q.setFromAxisAngle(kpDir, steerRad)
@@ -290,13 +284,7 @@ function CornerGeometry({
   const tro = rotKP(tro0)
   const wc  = rotKP(wc0)
 
-  // ── Wheel spin axis (lateral outboard direction, rotated with camber & steer) ──
-  // SAE: left wheel outboard = +Y, right = -Y
-  // THREE: left = [0,0,-1], right = [0,0,+1]
-  //
-  // Camber rotation is about the SAE X axis (= THREE X axis, forward).
-  // For the left wheel:  rotate by +camberRad (negative camber tilts outboard end down → inward lean)
-  // For the right wheel: rotate by -camberRad (mirror symmetry)
+  // ── Spin axis: lateral outboard + camber + steer ──
   const baseSpinAxis = new THREE.Vector3(0, 0, side === 'left' ? -1 : 1)
   const spinAxis = useMemo(() => {
     const camberRad  = (wheelCfg.static_camber_deg * Math.PI) / 180
@@ -311,8 +299,16 @@ function CornerGeometry({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [steerQuat, side, wheelCfg.static_camber_deg, steerRad])
 
-  // Midpoint of kingpin axis (for spindle root)
   const kpMid = lbj0.clone().add(ubj).multiplyScalar(0.5)
+
+  // ── Contact patch position ──
+  // Use solver metrics if available, otherwise compute from wheel center
+  const cpSAE = metrics
+    ? (side === 'left' ? metrics.left.contact_patch : metrics.right.contact_patch)
+    : null
+  const cpPos = cpSAE
+    ? sae2three(cpSAE as Vec3)
+    : new THREE.Vector3(wc.x, 0, wc.z)
 
   return (
     <group>
@@ -326,13 +322,13 @@ function CornerGeometry({
       <Tube start={lar} end={lbj0} color={colors.lower_arm} radius={7} />
       <Tube start={laf} end={lar} color="#c4b5fd" radius={3} opacity={0.6} />
 
-      {/* ── Upright / knuckle (3-point triangle plate: LBJ, UBJ, TRO) ── */}
+      {/* ── Upright / knuckle (LBJ, UBJ, TRO triangle) ── */}
       <TriPlate a={lbj0} b={ubj} c={tro} color={colors.upright} opacity={0.80} />
 
       {/* ── Spindle (KP midpoint → wheel centre) ── */}
       <Tube start={kpMid} end={wc} color="#7c3aed" radius={8} />
 
-      {/* ── Tie rod (moved tri → rotated tro) ── */}
+      {/* ── Tie rod ── */}
       <Tube start={tri} end={tro} color={colors.tierod} radius={5} />
 
       {/* ── Joints ── */}
@@ -357,16 +353,46 @@ function CornerGeometry({
         />
       ))}
 
-      {/* ── Hoosier wheel assembly ── */}
+      {/* ── Wheel assembly ── */}
       <WheelAssembly
         wheelCenterWorld={wc}
         spinAxis={spinAxis}
-        tireRadius={hp.tire_radius}
+        tireRadius={tireRadius}
         sectionWidth={wheelCfg.tire_width_mm}
         rimDiameter={wheelCfg.rim_diameter_mm}
         tireColor={wheelCfg.color}
         rimColor="#8b5cf6"
+        showInternals={showInternals}
       />
+
+      {/* ── Contact patch ── */}
+      {viewport.showContactPatch && (
+        <group position={cpPos}>
+          {/* Ellipse via scaled unit circle: X = lateral width, Y = longitudinal depth */}
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            scale={[wheelCfg.tread_width_mm * 0.5, wheelCfg.tread_width_mm * 0.35, 1]}
+          >
+            <circleGeometry args={[1, 32]} />
+            <meshStandardMaterial
+              color="#f59e0b"
+              emissive="#d97706"
+              emissiveIntensity={0.3}
+              transparent opacity={0.55}
+              depthWrite={false}
+            />
+          </mesh>
+          {/* Contact patch ring border */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[
+              wheelCfg.tread_width_mm * 0.45,
+              wheelCfg.tread_width_mm * 0.5,
+              32,
+            ]} />
+            <meshStandardMaterial color="#b45309" transparent opacity={0.7} depthWrite={false} />
+          </mesh>
+        </group>
+      )}
     </group>
   )
 }
@@ -381,32 +407,29 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
   const colors        = useSuspensionStore((s) => s.colors[axle])
   const steerAngleDeg = useSuspensionStore((s) => s.steerAngleDeg)
   const rackRatio     = useSuspensionStore((s) => s.steeringRackRatio)
+  const units         = useSuspensionStore((s) => s.units)
 
   const lhp = axle === 'front' ? hardpoints.front_left  : hardpoints.rear_left
   const rhp = axle === 'front' ? hardpoints.front_right : hardpoints.rear_right
 
-  // Rack travel in mm = steering wheel angle × rack ratio (mm/deg)
   const rackMm = axle === 'front' ? steerAngleDeg * rackRatio : 0
 
-  // Per-corner steer angles from solver (Ackermann geometry)
-  // Left: +steerDeg rotation about KP; Right: −steerDeg rotation about KP
-  // so both wheels turn the same physical direction.
-  const approxWheelAngle = (steerAngleDeg / 180) * 30   // fallback estimate
-
+  const approxWheelAngle = (steerAngleDeg / 180) * 30
   const leftSteerDeg  = metrics?.left.steer_angle_deg   ?? approxWheelAngle
   const rightSteerDeg = -(metrics?.right.steer_angle_deg ?? approxWheelAngle)
 
-  // Roll centre — clamp above ground so markers never sink below grade
+  // Roll centre — clamp above ground
   const rcPoint  = metrics ? clampAboveGround(sae2three(metrics.roll_center_point as Vec3)) : null
   const licPoint = metrics ? clampAboveGround(sae2three(metrics.left.instant_center  as Vec3)) : null
   const ricPoint = metrics ? clampAboveGround(sae2three(metrics.right.instant_center as Vec3)) : null
 
-  // Raw SAE coords for label display (use original, not clamped, to show true values)
   const rcSAE  = metrics?.roll_center_point   as Vec3 | undefined
   const licSAE = metrics?.left.instant_center  as Vec3 | undefined
   const ricSAE = metrics?.right.instant_center as Vec3 | undefined
 
-  // Steering rack tube: both tri points translate with the rack
+  const fmtL = (mm: number) =>
+    units === 'in' ? `${(mm / 25.4).toFixed(2)}"` : `${mm.toFixed(0)} mm`
+
   const rackL = sae2three([lhp.tri[0], (lhp.tri as Vec3)[1] + rackMm, (lhp.tri as Vec3)[2]])
   const rackR = sae2three([rhp.tri[0], (rhp.tri as Vec3)[1] + rackMm, (rhp.tri as Vec3)[2]])
 
@@ -415,17 +438,19 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
       <CornerGeometry
         hp={lhp} side="left"  axle={axle}
         steerDeg={leftSteerDeg}  rackMm={rackMm} colors={colors}
+        showInternals={viewport.showWheelInternals}
       />
       <CornerGeometry
         hp={rhp} side="right" axle={axle}
         steerDeg={rightSteerDeg} rackMm={rackMm} colors={colors}
+        showInternals={viewport.showWheelInternals}
       />
 
       {/* Chassis cross-members */}
       <Tube start={sae2three(lhp.laf as Vec3)} end={sae2three(rhp.laf as Vec3)} color="#e0d9ff" radius={5} opacity={0.45} />
       <Tube start={sae2three(lhp.lar as Vec3)} end={sae2three(rhp.lar as Vec3)} color="#e0d9ff" radius={5} opacity={0.45} />
 
-      {/* Steering rack tube — translates with rack */}
+      {/* Steering rack tube */}
       {axle === 'front' && (
         <Tube start={rackL} end={rackR} color="#64748b" radius={8} />
       )}
@@ -439,8 +464,8 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
           </mesh>
           <Html position={rcPoint}>
             <div className="text-[9px] font-semibold text-pink-600 bg-white/90 px-1.5 py-0.5 rounded-md border border-pink-200 whitespace-nowrap pointer-events-none shadow-sm leading-tight ml-3">
-              <div>RC  Z={rcSAE ? rcSAE[2].toFixed(0) : '—'} mm</div>
-              <div className="text-pink-400 font-normal">Y={rcSAE ? rcSAE[1].toFixed(0) : '—'} mm</div>
+              <div>RC  {rcSAE ? fmtL(rcSAE[2]) : '—'}</div>
+              <div className="text-pink-400 font-normal">Y={rcSAE ? fmtL(rcSAE[1]) : '—'}</div>
             </div>
           </Html>
         </group>
@@ -455,8 +480,8 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
           </mesh>
           <Html position={licPoint}>
             <div className="text-[9px] font-semibold text-cyan-600 bg-white/90 px-1.5 py-0.5 rounded-md border border-cyan-200 whitespace-nowrap pointer-events-none shadow-sm leading-tight ml-2">
-              <div>IC-L  Z={licSAE ? licSAE[2].toFixed(0) : '—'} mm</div>
-              <div className="text-cyan-400 font-normal">Y={licSAE ? licSAE[1].toFixed(0) : '—'} mm</div>
+              <div>IC-L  Z={licSAE ? fmtL(licSAE[2]) : '—'}</div>
+              <div className="text-cyan-400 font-normal">Y={licSAE ? fmtL(licSAE[1]) : '—'}</div>
             </div>
           </Html>
         </group>
@@ -469,8 +494,8 @@ function AxleGeometry({ axle }: { axle: 'front' | 'rear' }) {
           </mesh>
           <Html position={ricPoint}>
             <div className="text-[9px] font-semibold text-cyan-600 bg-white/90 px-1.5 py-0.5 rounded-md border border-cyan-200 whitespace-nowrap pointer-events-none shadow-sm leading-tight ml-2">
-              <div>IC-R  Z={ricSAE ? ricSAE[2].toFixed(0) : '—'} mm</div>
-              <div className="text-cyan-400 font-normal">Y={ricSAE ? ricSAE[1].toFixed(0) : '—'} mm</div>
+              <div>IC-R  Z={ricSAE ? fmtL(ricSAE[2]) : '—'}</div>
+              <div className="text-cyan-400 font-normal">Y={ricSAE ? fmtL(ricSAE[1]) : '—'}</div>
             </div>
           </Html>
         </group>
@@ -490,13 +515,13 @@ function ChassisFrame() {
   return (
     <group>
       {[[-railHW], [railHW]].map(([zOff]) => (
-        <mesh key={zOff} position={[wb / 2, railY, zOff]}>
+        <mesh key={zOff} position={[wb / 2, railY, zOff!]}>
           <boxGeometry args={[wb, 22, 22]} />
           <meshStandardMaterial color="#ddd6fe" roughness={0.6} metalness={0.3} transparent opacity={0.55} />
         </mesh>
       ))}
       {[[0, 0], [wb, 0]].map(([xPos]) => (
-        <mesh key={xPos} position={[xPos, railY, 0]}>
+        <mesh key={xPos} position={[xPos!, railY, 0]}>
           <boxGeometry args={[22, 22, railHW * 2]} />
           <meshStandardMaterial color="#c4b5fd" roughness={0.5} metalness={0.3} transparent opacity={0.45} />
         </mesh>
@@ -509,13 +534,34 @@ function ChassisFrame() {
 // Full car model
 // ---------------------------------------------------------------------------
 export function CarModel() {
-  const wb      = useSuspensionStore((s) => s.setup.wheelbase_mm)
-  const cgH     = useSuspensionStore((s) => s.setup.cg_height_mm)
-  const viewport = useSuspensionStore((s) => s.viewport)
-  const cgPos: [number, number, number] = [wb / 2, cgH, 0]
+  const wb          = useSuspensionStore((s) => s.setup.wheelbase_mm)
+  const cgH         = useSuspensionStore((s) => s.setup.cg_height_mm)
+  const cgXOff      = useSuspensionStore((s) => s.setup.cg_x_offset_mm ?? 0)
+  const cgYOff      = useSuspensionStore((s) => s.setup.cg_y_offset_mm ?? 0)
+  const viewport    = useSuspensionStore((s) => s.viewport)
+  const bodyMotion  = useSuspensionStore((s) => s.bodyMotion)
+  const setSelected = useSuspensionStore((s) => s.setSelectedJoint)
+  const selected    = useSuspensionStore((s) => s.selectedJoint)
+
+  // CG position in SAE: x = wb/2 + xOffset, y = yOffset (lateral), z = cgHeight
+  const cgPosSAE: [number, number, number] = [wb / 2 + cgXOff, cgYOff, cgH]
+  const cgPosThree = sae2threeArr(cgPosSAE)
+
+  // Body motion: heave → THREE Y; roll → THREE X axis; pitch → THREE Z axis
+  const bodyHeaveY = bodyMotion.heave_mm
+  const bodyRollRad  = (bodyMotion.roll_deg  * Math.PI) / 180
+  const bodyPitchRad = (bodyMotion.pitch_deg * Math.PI) / 180
+
+  const bodyQuat = useMemo(() => {
+    const rollQ  = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), bodyRollRad)
+    const pitchQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bodyPitchRad)
+    return rollQ.multiply(pitchQ)
+  }, [bodyRollRad, bodyPitchRad])
+
+  const isCGSelected = selected?.joint === 'wc' && selected?.axle === 'front' && selected?.side === 'left'
 
   return (
-    <group>
+    <group position={[0, bodyHeaveY, 0]} quaternion={bodyQuat}>
       {/* Front axle at X=0 */}
       <AxleGeometry axle="front" />
 
@@ -528,7 +574,7 @@ export function CarModel() {
 
       {/* CG marker */}
       {viewport.showCenterOfMass && (
-        <group position={sae2threeArr(cgPos)}>
+        <group position={cgPosThree}>
           {(['x', 'y', 'z'] as const).map((axis) => {
             const p = axis === 'x' ? [100,0,0] : axis === 'y' ? [0,100,0] : [0,0,100]
             const n = axis === 'x' ? [-100,0,0]: axis === 'y' ? [0,-100,0]: [0,0,-100]
@@ -541,9 +587,18 @@ export function CarModel() {
               />
             )
           })}
-          <mesh>
-            <sphereGeometry args={[22, 16, 16]} />
-            <meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.4} />
+          <mesh
+            onClick={(e) => {
+              e.stopPropagation()
+              // Toggle a "CG selected" hint by briefly highlighting
+            }}
+          >
+            <sphereGeometry args={[isCGSelected ? 30 : 22, 16, 16]} />
+            <meshStandardMaterial
+              color="#f59e0b"
+              emissive={isCGSelected ? '#fcd34d' : '#d97706'}
+              emissiveIntensity={isCGSelected ? 0.8 : 0.4}
+            />
           </mesh>
           <Html>
             <div className="text-[9px] font-semibold text-amber-600 bg-white/90 px-1.5 py-0.5 rounded-full border border-amber-200 whitespace-nowrap pointer-events-none shadow-sm ml-2 -mt-3">CG</div>

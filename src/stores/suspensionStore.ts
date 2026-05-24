@@ -53,12 +53,14 @@ const DEFAULT_TIRE: TireSpec = {
 };
 
 const DEFAULT_SETUP: SetupConfig = {
-  wheelbase_mm:   in2mm(61),      // 1549.4 mm
-  front_track_mm: in2mm(48),      // 1219.2 mm
-  rear_track_mm:  in2mm(48),
-  cg_height_mm:   300,
-  race_type:      'fsae_autocross',
-  tire:           DEFAULT_TIRE,
+  wheelbase_mm:    in2mm(61),      // 1549.4 mm
+  front_track_mm:  in2mm(48),      // 1219.2 mm
+  rear_track_mm:   in2mm(48),
+  cg_height_mm:    300,
+  cg_x_offset_mm:  0,              // at wheelbase midpoint
+  cg_y_offset_mm:  0,              // on centreline
+  race_type:       'fsae_autocross',
+  tire:            DEFAULT_TIRE,
 };
 
 const DEFAULT_TARGETS: OptimizationTargets = {
@@ -68,21 +70,43 @@ const DEFAULT_TARGETS: OptimizationTargets = {
   scrub_radius_mm:     20.0,
   mechanical_trail_mm: 15.0,
   toe_deg:              0.18,
+  rc_height_mm:        null,  // enabled per-axle below
+  ic_distance_mm:      null,
   weight_camber:        3.0,
   weight_caster:        2.0,
   weight_kpi:           2.0,
   weight_scrub:         1.5,
   weight_trail:         1.5,
   weight_toe:           2.0,
+  weight_rc_height:     2.0,
+  weight_ic_dist:       1.5,
+};
+
+// Front axle defaults: RC 0.5"–1.5" → ~12–38 mm midpoint ≈ 25 mm; IC 60"–80" → ~1778 mm
+const DEFAULT_TARGETS_FRONT: OptimizationTargets = {
+  ...DEFAULT_TARGETS,
+  rc_height_mm:   25.4,      // ~1" — midpoint of 0.5"–1.5" range
+  ic_distance_mm: 1905,      // 75" — midpoint of 60"–80"
+};
+
+// Rear axle defaults: RC 1.5"–2.5" → ~38–64 mm midpoint ≈ 51 mm; IC 70"–90" → ~2032 mm
+const DEFAULT_TARGETS_REAR: OptimizationTargets = {
+  ...DEFAULT_TARGETS,
+  caster_deg:     0,
+  scrub_radius_mm:18,
+  rc_height_mm:   50.8,      // ~2" — midpoint of 1.5"–2.5"
+  ic_distance_mm: 2032,      // 80" — midpoint of 70"–90"
 };
 
 const DEFAULT_VIEWPORT: ViewportSettings = {
   showRollCenter:    true,
   showInstantCenter: false,
   showContactPatch:  true,
-  showCenterOfMass:  false,
+  showCenterOfMass:  true,   // show CG by default
   showWireframe:     false,
   showAxes:          true,
+  showWheelInternals:false,  // clean look: hide hub/spokes/outer disc by default
+  isOrthographic:    false,
 };
 
 // ---------------------------------------------------------------------------
@@ -105,6 +129,13 @@ export interface SuspensionStore {
   // ---- Steering input (viewport) --------------------------------------
   steerAngleDeg:       number;   // -180 to +180 deg steering wheel rotation
   steeringRackRatio:   number;   // mm of rack travel per degree of steering wheel rotation
+
+  // ---- Body motion simulation -----------------------------------------
+  bodyMotion: {
+    heave_mm:  number;    // suspension heave (+ = compress, - = droop)
+    roll_deg:  number;    // body roll angle (+ve = right side down)
+    pitch_deg: number;    // body pitch angle (+ve = nose down)
+  };
 
   // ---- Project data ---------------------------------------------------
   setup:              SetupConfig;
@@ -170,6 +201,7 @@ export interface SuspensionStore {
   setViewport:          (settings: Partial<ViewportSettings>) => void;
   setSteerAngle:        (deg: number) => void;
   setSteeringRackRatio: (ratio: number) => void;
+  setBodyMotion:        (patch: Partial<SuspensionStore['bodyMotion']>) => void;
 
   updateSetup:          (patch: Partial<SetupConfig>) => void;
   updateHardpoint:      (
@@ -241,6 +273,7 @@ export const useSuspensionStore = create<SuspensionStore>()(
     units:             'mm',
     steerAngleDeg:     0,
     steeringRackRatio: 40 / 180,   // 40 mm rack travel at full 180° lock = ~0.222 mm/deg
+    bodyMotion:        { heave_mm: 0, roll_deg: 0, pitch_deg: 0 },
 
     // ---- Initial project data --------------------------------------------
     setup: DEFAULT_SETUP,
@@ -285,8 +318,8 @@ export const useSuspensionStore = create<SuspensionStore>()(
       rear_right:  { ...PLACEHOLDER_HP_R, uaf:[80,-145,360],uar:[-80,-145,360],ubj:[0,-592,318],laf:[110,-215,160],lar:[-110,-215,160],lbj:[0,-597,188] },
     },
     targets: {
-      front: { ...DEFAULT_TARGETS },
-      rear:  { ...DEFAULT_TARGETS, caster_deg: 0, scrub_radius_mm: 18 },
+      front: { ...DEFAULT_TARGETS_FRONT },
+      rear:  { ...DEFAULT_TARGETS_REAR  },
     },
     lockedJoints: {
       front_left:  [],
@@ -328,6 +361,9 @@ export const useSuspensionStore = create<SuspensionStore>()(
 
     setSteeringRackRatio: (ratio) =>
       set((s) => { s.steeringRackRatio = ratio; }),
+
+    setBodyMotion: (patch) =>
+      set((s) => { Object.assign(s.bodyMotion, patch); }),
 
     setUnits: (u) => set((s) => { s.units = u; }),
 
@@ -587,8 +623,8 @@ export const useSuspensionStore = create<SuspensionStore>()(
     resetToDefaults: () => {
       set((s) => {
         Object.assign(s.setup, DEFAULT_SETUP);
-        s.targets.front = { ...DEFAULT_TARGETS };
-        s.targets.rear  = { ...DEFAULT_TARGETS, caster_deg: 0 };
+        s.targets.front = { ...DEFAULT_TARGETS_FRONT };
+        s.targets.rear  = { ...DEFAULT_TARGETS_REAR };
         s.lockedJoints  = { front_left:[], front_right:[], rear_left:[], rear_right:[] };
         s.metrics       = { front:null, rear:null, fullCar:null, dynamic:{ front_bump:null, rear_bump:null, steer_sweep:null } };
       });
