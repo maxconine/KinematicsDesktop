@@ -11,13 +11,15 @@ import { SuspensionAccordion } from './SuspensionAccordion'
 import { TargetsEditor }       from './TargetsEditor'
 import { OptimizeButton }      from './OptimizeButton'
 import { cn } from '@/lib/utils'
-import { Settings2 } from 'lucide-react'
+import { Settings2, Focus } from 'lucide-react'
 
 type Tab = 'setup' | 'targets'
 
 export function FrontSuspensionPanel() {
   const [activeTab, setActiveTab] = useState<Tab>('setup')
-  const selectedJoint = useSuspensionStore((s) => s.selectedJoint)
+  const selectedJoint  = useSuspensionStore((s) => s.selectedJoint)
+  const isolateAxle    = useSuspensionStore((s) => s.isolateAxle)
+  const setIsolateAxle = useSuspensionStore((s) => s.setIsolateAxle)
 
   // When a joint is clicked in the 3D viewport, switch to Setup tab so
   // the accordion is visible and DoubleAArmFolder can scroll to the row.
@@ -27,6 +29,7 @@ export function FrontSuspensionPanel() {
 
   // For optimize button we default to left corner; could expose a side selector if needed
   const corner = 'front_left' as const
+  const isolated = isolateAxle === 'front'
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -37,6 +40,21 @@ export function FrontSuspensionPanel() {
             <Settings2 size={11} className="text-violet-600" />
           </div>
           <span className="text-xs font-semibold text-violet-900">Front Suspension</span>
+          <div className="flex-1" />
+          {/* Isolated view toggle */}
+          <button
+            onClick={() => setIsolateAxle(isolated ? null : 'front')}
+            title={isolated ? 'Show full car' : 'Isolate front axle in viewport'}
+            className={cn(
+              'flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium transition-colors',
+              isolated
+                ? 'bg-violet-600 text-white'
+                : 'text-violet-400 hover:text-violet-700 hover:bg-violet-100',
+            )}
+          >
+            <Focus size={10} />
+            {isolated ? 'Isolated' : 'Isolate'}
+          </button>
         </div>
       </div>
 

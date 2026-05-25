@@ -63,39 +63,52 @@ const DEFAULT_SETUP: SetupConfig = {
   tire:            DEFAULT_TIRE,
 };
 
+// ---------------------------------------------------------------------------
+// Optimizer target defaults — only targets that are independently controllable
+// in the simplified kinematic model are enabled by default:
+//
+//   KPI     — UBJ inboard offset (fully controllable via UBJ.y)
+//   Caster  — UBJ X offset      (fully controllable via UBJ.x)
+//   Scrub   — depends on KPI + LBJ height; -20 mm is the natural value at KPI=10°
+//             (negative = kingpin intercept outboard of contact patch, common in FSAE)
+//   Trail   — depends on caster + KPI; -17 mm is natural at 5° caster + 10° KPI
+//             (negative in the model convention = stabilising caster trail physically)
+//
+//   camber, toe, rc_height, ic_distance are left null because:
+//     camber ≈ KPI in this simplified model (not independently settable)
+//     toe    is a model artefact of caster×KPI coupling at zero steer
+//     RC/IC  require specific arm inclination angles not present in default geometry
+// ---------------------------------------------------------------------------
+
 const DEFAULT_TARGETS: OptimizationTargets = {
-  camber_deg:          -1.0,
+  camber_deg:          null,   // tied to KPI in simplified spin-axis model
   caster_deg:           5.0,
   kpi_deg:             10.0,
-  scrub_radius_mm:     20.0,
-  mechanical_trail_mm: 15.0,
-  toe_deg:              0.18,
-  rc_height_mm:        null,  // enabled per-axle below
+  scrub_radius_mm:    -20.0,   // achievable at KPI=10° (KP intercept outboard)
+  mechanical_trail_mm:-17.0,   // achievable at caster=5°, KPI=10° (caster trail)
+  toe_deg:             null,   // model artefact at zero steer; not independently set
+  rc_height_mm:        null,
   ic_distance_mm:      null,
   weight_camber:        3.0,
-  weight_caster:        2.0,
-  weight_kpi:           2.0,
-  weight_scrub:         1.5,
-  weight_trail:         1.5,
+  weight_caster:        2.5,
+  weight_kpi:           3.0,
+  weight_scrub:         0.5,
+  weight_trail:         0.5,
   weight_toe:           2.0,
   weight_rc_height:     2.0,
   weight_ic_dist:       1.5,
 };
 
-// Front axle defaults: RC 0.5"–1.5" → ~12–38 mm midpoint ≈ 25 mm; IC 60"–80" → ~1778 mm
+// Front axle: same defaults (caster 5°, KPI 10°)
 const DEFAULT_TARGETS_FRONT: OptimizationTargets = {
   ...DEFAULT_TARGETS,
-  rc_height_mm:   25.4,      // ~1" — midpoint of 0.5"–1.5" range
-  ic_distance_mm: 1905,      // 75" — midpoint of 60"–80"
 };
 
-// Rear axle defaults: RC 1.5"–2.5" → ~38–64 mm midpoint ≈ 51 mm; IC 70"–90" → ~2032 mm
+// Rear axle: no caster, no caster trail; same KPI and scrub
 const DEFAULT_TARGETS_REAR: OptimizationTargets = {
   ...DEFAULT_TARGETS,
-  caster_deg:     0,
-  scrub_radius_mm:18,
-  rc_height_mm:   50.8,      // ~2" — midpoint of 1.5"–2.5"
-  ic_distance_mm: 2032,      // 80" — midpoint of 70"–90"
+  caster_deg:          0,
+  mechanical_trail_mm: 0.0,   // zero trail when caster = 0
 };
 
 const DEFAULT_VIEWPORT: ViewportSettings = {
@@ -106,7 +119,7 @@ const DEFAULT_VIEWPORT: ViewportSettings = {
   showWireframe:     false,
   showAxes:          true,
   showWheelInternals:false,  // clean look: hide hub/spokes/outer disc by default
-  isOrthographic:    false,
+  isOrthographic:    true,   // orthographic by default for clean engineering view
 };
 
 // ---------------------------------------------------------------------------
@@ -125,6 +138,9 @@ export interface SuspensionStore {
   isSolving:          boolean;
   lastError:          string | null;
   units:              Units;
+  inputStep:          number;        // mm increment for XYZ inputs (default 1)
+  isolateAxle:        'front' | 'rear' | null;  // show only one axle in 3D viewport
+  cgHighlighted:      boolean;       // pulsing when CG sphere clicked
 
   // ---- Steering input (viewport) --------------------------------------
   steerAngleDeg:       number;   // -180 to +180 deg steering wheel rotation
@@ -202,6 +218,9 @@ export interface SuspensionStore {
   setSteerAngle:        (deg: number) => void;
   setSteeringRackRatio: (ratio: number) => void;
   setBodyMotion:        (patch: Partial<SuspensionStore['bodyMotion']>) => void;
+  setInputStep:         (step: number) => void;
+  setIsolateAxle:       (axle: 'front' | 'rear' | null) => void;
+  setCGHighlighted:     (v: boolean) => void;
 
   updateSetup:          (patch: Partial<SetupConfig>) => void;
   updateHardpoint:      (
@@ -231,31 +250,34 @@ export interface SuspensionStore {
 // Store implementation
 // ---------------------------------------------------------------------------
 
-// Placeholder hardpoints (replaced on first backend call)
+// Placeholder hardpoints (replaced on first backend call).
+// These match default_front_left_hardpoints() in solver.py exactly so the
+// UI shows correct live metrics even before the backend responds.
+// KPI ≈ 10° (UBJ 22.9 mm inboard of LBJ), Caster ≈ 5° (UBJ 11.4 mm rearward).
 const PLACEHOLDER_HP: HardpointData = {
-  uaf: [80,  152, 355],
-  uar: [-80, 152, 355],
-  ubj: [0,   590, 323],
-  laf: [120, 220, 165],
-  lar: [-100,220, 165],
-  lbj: [0,   595, 193],
-  tri: [30,  180, 220],
-  tro: [30,  585, 243],
-  wc:  [0,   610, 263],
+  uaf: [ 85,   148, 358],
+  uar: [-70,   148, 358],
+  ubj: [-11.4, 571.7, 328],
+  laf: [125,   222, 163],
+  lar: [-100,  222, 163],
+  lbj: [  0,   594.6, 198],
+  tri: [ 30,   182, 218],
+  tro: [ 30,   584.6, 245],
+  wc:  [  0,   609.6, 263],
   tire_radius: 263,
 };
 
 const PLACEHOLDER_HP_R: HardpointData = {
   ...PLACEHOLDER_HP,
-  uaf: [80,  -152, 355],
-  uar: [-80, -152, 355],
-  ubj: [0,   -590, 323],
-  laf: [120, -220, 165],
-  lar: [-100,-220, 165],
-  lbj: [0,   -595, 193],
-  tri: [30,  -180, 220],
-  tro: [30,  -585, 243],
-  wc:  [0,   -610, 263],
+  uaf: [ 85,  -148, 358],
+  uar: [-70,  -148, 358],
+  ubj: [-11.4,-571.7, 328],
+  laf: [125,  -222, 163],
+  lar: [-100, -222, 163],
+  lbj: [  0,  -594.6, 198],
+  tri: [ 30,  -182, 218],
+  tro: [ 30,  -584.6, 245],
+  wc:  [  0,  -609.6, 263],
 };
 
 export const useSuspensionStore = create<SuspensionStore>()(
@@ -271,6 +293,9 @@ export const useSuspensionStore = create<SuspensionStore>()(
     isSolving:         false,
     lastError:         null,
     units:             'mm',
+    inputStep:         1.0,
+    isolateAxle:       null,
+    cgHighlighted:     false,
     steerAngleDeg:     0,
     steeringRackRatio: 40 / 180,   // 40 mm rack travel at full 180° lock = ~0.222 mm/deg
     bodyMotion:        { heave_mm: 0, roll_deg: 0, pitch_deg: 0 },
@@ -341,7 +366,11 @@ export const useSuspensionStore = create<SuspensionStore>()(
     },
 
     // ---- UI actions -------------------------------------------------------
-    setActiveTab: (tab) => set((s) => { s.activeTab = tab; }),
+    setActiveTab: (tab) => set((s) => {
+      s.activeTab = tab;
+      // Exit isolation mode when switching to full-car view
+      if (tab === 'fullcar') s.isolateAxle = null;
+    }),
 
     setSelectedJoint: (sel) => set((s) => {
       s.selectedJoint = sel;
@@ -366,6 +395,10 @@ export const useSuspensionStore = create<SuspensionStore>()(
       set((s) => { Object.assign(s.bodyMotion, patch); }),
 
     setUnits: (u) => set((s) => { s.units = u; }),
+
+    setInputStep: (step) => set((s) => { s.inputStep = step; }),
+    setIsolateAxle: (axle) => set((s) => { s.isolateAxle = axle; }),
+    setCGHighlighted: (v) => set((s) => { s.cgHighlighted = v; }),
 
     updateBalance: (patch) =>
       set((s) => { Object.assign(s.balance, patch); }),
@@ -446,12 +479,27 @@ export const useSuspensionStore = create<SuspensionStore>()(
 
     updateHardpoint: (corner, joint, value) =>
       set((s) => {
+        // Update the target corner
         const hp = s.hardpoints[corner];
         if (Array.isArray(value)) {
           (hp as Record<string, unknown>)[joint] = value;
         } else {
-          // Single value: tire_radius
           (hp as Record<string, unknown>)[joint] = value;
+        }
+
+        // Auto-mirror: left changes propagate to the matching right corner (negate Y)
+        const isLeft = corner.endsWith('_left');
+        if (isLeft) {
+          const mirrorCorner = corner.replace('_left', '_right') as keyof FullCarHardpoints;
+          const mhp = s.hardpoints[mirrorCorner];
+          if (Array.isArray(value)) {
+            // SAE coords: [X, Y, Z] — mirror by negating Y (index 1)
+            const mirrored: [number, number, number] = [value[0], -value[1], value[2]];
+            (mhp as Record<string, unknown>)[joint] = mirrored;
+          } else {
+            // scalar (tire_radius) — copy as-is
+            (mhp as Record<string, unknown>)[joint] = value;
+          }
         }
       }),
 
@@ -566,10 +614,27 @@ export const useSuspensionStore = create<SuspensionStore>()(
         const locked  = get().lockedJoints[corner];
         const isLeft  = corner.endsWith('left');
 
-        const result = await api.optimizeCorner(hp, targets, locked, isLeft);
+        const result = await api.optimizeCorner(hp, targets, locked, isLeft, 35, 300, true);
         if (result.converged) {
           set((s) => {
-            s.hardpoints[corner] = result.optimized_hardpoints;
+            s.hardpoints[corner] = result.optimized_hardpoints as HardpointData;
+            // Auto-mirror optimized result to the opposite corner (negate Y)
+            if (corner.endsWith('_left')) {
+              const opp = corner.replace('_left', '_right') as keyof FullCarHardpoints;
+              const src = result.optimized_hardpoints as HardpointData;
+              s.hardpoints[opp] = {
+                uaf: [src.uaf[0], -src.uaf[1], src.uaf[2]],
+                uar: [src.uar[0], -src.uar[1], src.uar[2]],
+                ubj: [src.ubj[0], -src.ubj[1], src.ubj[2]],
+                laf: [src.laf[0], -src.laf[1], src.laf[2]],
+                lar: [src.lar[0], -src.lar[1], src.lar[2]],
+                lbj: [src.lbj[0], -src.lbj[1], src.lbj[2]],
+                tri: [src.tri[0], -src.tri[1], src.tri[2]],
+                tro: [src.tro[0], -src.tro[1], src.tro[2]],
+                wc:  [src.wc[0],  -src.wc[1],  src.wc[2] ],
+                tire_radius: src.tire_radius,
+              };
+            }
           });
           // Re-solve everything
           await get().solveAll();

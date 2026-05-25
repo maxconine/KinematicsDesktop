@@ -153,33 +153,41 @@ def default_front_left_hardpoints() -> CornerHardpoints:
 
     All coordinates relative to the front axle centerline at ground level.
     X=0 at front axle, X positive forward, Y positive outboard (left side).
-    """
-    # Half-track at front
-    ht = 609.6    # mm, half track width
-    wc_z = 263.0  # wheel center height mm
 
-    # 5° caster: UBJ rearward of LBJ.
-    # Kingpin height span ≈ 130 mm → X offset = 130 * tan(5°) ≈ 11.4 mm
-    # UBJ is at smaller X (rearward) → positive caster per SAE convention.
-    ubj_x_offset = -11.4   # mm rearward
+    Kinematic targets at this geometry (approximate):
+      KPI    ≈ 10.0°  — UBJ is 23 mm more inboard than LBJ
+                         (23 = upright_height × tan(10°) = 130 × 0.176)
+      Caster ≈  5.0°  — UBJ is 11.4 mm rearward of LBJ
+                         (11.4 = 130 × tan(5°))
+    """
+    ht    = 609.6   # mm, front half-track
+    wc_z  = 263.0   # wheel center height (= tire radius)
+    upright_h = 130.0  # vertical span UBJ→LBJ
+
+    # KPI=10°: UBJ must be (upright_h × tan10°) = 22.9 mm inboard of LBJ
+    kpi_y_offset  = upright_h * 0.17633   # 22.9 mm inboard
+    # Caster=5°: UBJ rearward (negative X) by (upright_h × tan5°) = 11.4 mm
+    caster_x_offset = -(upright_h * 0.08749)  # −11.4 mm
+
+    lbj_y = ht - 15.0   # lower ball joint Y (15 mm inboard of half-track)
 
     return CornerHardpoints(
-        # Upper A-arm: chassis pickups near the top of the frame, inner ~150mm from centerline
-        uaf = [  80.0,  152.0,  355.0],   # upper front chassis
-        uar = [ -80.0,  152.0,  355.0],   # upper rear chassis
-        ubj = [ubj_x_offset, ht - 20.0, wc_z + 60.0],  # upper ball joint — rearward for caster
+        # Upper A-arm: chassis pickups high on frame, ~150 mm from centreline
+        uaf = [  85.0,  148.0,  358.0],
+        uar = [ -70.0,  148.0,  358.0],
+        ubj = [caster_x_offset, lbj_y - kpi_y_offset, wc_z + upright_h * 0.5],
 
-        # Lower A-arm: wider base, lower pickup
-        laf = [ 120.0,  220.0,  165.0],
-        lar = [-100.0,  220.0,  165.0],
-        lbj = [   0.0,  ht - 15.0, wc_z - 70.0],
+        # Lower A-arm: wide base, low chassis pickup
+        laf = [ 125.0,  222.0,  163.0],
+        lar = [-100.0,  222.0,  163.0],
+        lbj = [   0.0,  lbj_y,  wc_z - upright_h * 0.5],
 
-        # Steering: rack inside, outboard to upright steering arm
-        tri = [  30.0,  180.0,  220.0],
-        tro = [  30.0,  ht - 25.0, wc_z - 20.0],
+        # Steering: rack inner point, outboard tie-rod end on upright
+        tri = [  30.0,  182.0,  218.0],
+        tro = [  30.0,  lbj_y - 10.0,  wc_z - 18.0],
 
-        # Wheel center
-        wc  = [   0.0,  ht,        wc_z],
+        # Wheel center (at half-track, tire-radius height)
+        wc  = [   0.0,  ht,  wc_z],
         tire_radius = 263.0,
     )
 
@@ -197,24 +205,36 @@ def default_front_right_hardpoints() -> CornerHardpoints:
 
 
 def default_rear_left_hardpoints() -> CornerHardpoints:
-    """Default rear-left hardpoints. No steering (tie rod points coincide)."""
-    ht   = 609.6   # rear half-track (same for simplicity; can differ)
+    """
+    Default rear-left hardpoints. No steering — toe link replaces tie rod.
+
+    Kinematic targets at this geometry (approximate):
+      KPI    ≈ 10.0°  — same inboard UBJ offset as front
+      Caster ≈  0.0°  — UBJ directly above LBJ (no X offset)
+    """
+    ht   = 609.6   # rear half-track
     wc_z = 263.0
+    upright_h = 130.0
+
+    kpi_y_offset = upright_h * 0.17633   # 22.9 mm inboard
+    lbj_y = ht - 15.0
 
     return CornerHardpoints(
+        # Upper A-arm — no caster on rear
         uaf = [  80.0,  145.0,  360.0],
         uar = [ -80.0,  145.0,  360.0],
-        ubj = [   0.0,  ht - 18.0, wc_z + 55.0],
+        ubj = [   0.0,  lbj_y - kpi_y_offset, wc_z + upright_h * 0.5],
 
-        laf = [ 110.0,  215.0,  160.0],
-        lar = [-110.0,  215.0,  160.0],
-        lbj = [   0.0,  ht - 12.0, wc_z - 75.0],
+        # Lower A-arm
+        laf = [ 115.0,  218.0,  160.0],
+        lar = [-115.0,  218.0,  160.0],
+        lbj = [   0.0,  lbj_y,  wc_z - upright_h * 0.5],
 
         # Rear toe link (replaces steering tie rod)
-        tri = [  -5.0,  180.0,  210.0],
-        tro = [  -5.0,  ht - 22.0, wc_z - 15.0],
+        tri = [  -5.0,  182.0,  210.0],
+        tro = [  -5.0,  lbj_y - 8.0,  wc_z - 15.0],
 
-        wc  = [   0.0,  ht,        wc_z],
+        wc  = [   0.0,  ht,  wc_z],
         tire_radius = 263.0,
     )
 
@@ -335,7 +355,7 @@ class SuspensionSolver:
         sr  = scrub_radius(ubj, lbj, contact)
         mt  = mechanical_trail(ubj, lbj, contact)
         co  = caster_offset_at_wc_mm = caster_offset_at_wheel_center(ubj, lbj, wc)
-        sl  = spindle_len(ubj, lbj, wc)
+        sl  = float(np.linalg.norm(ubj - lbj))   # upright height: straight-line distance UBJ→LBJ
 
         sa_gnd = steering_axis_ground_intercept(ubj, lbj)
         sa_gnd_list = sa_gnd.tolist() if sa_gnd is not None else [0.0, 0.0, 0.0]

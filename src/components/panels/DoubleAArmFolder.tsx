@@ -81,6 +81,7 @@ function XYZInput({
   const toggleLock    = useSuspensionStore((s) => s.toggleLockJoint)
   const locked        = useSuspensionStore((s) => s.lockedJoints[corner].includes(joint as string))
   const units         = useSuspensionStore((s) => s.units)
+  const inputStep     = useSuspensionStore((s) => s.inputStep)
   const selectedJoint = useSuspensionStore((s) => s.selectedJoint)
 
   const isSelected = selectedJoint?.joint === joint &&
@@ -136,7 +137,7 @@ function XYZInput({
             <span className="text-[9px] text-violet-400 w-3 shrink-0">{ax}</span>
             <input
               type="number"
-              step={units === 'in' ? 0.001 : 0.1}
+              step={units === 'in' ? inputStep / 25.4 : inputStep}
               value={toDisplay(value[i as 0 | 1 | 2])}
               onChange={(e) => handleChange(i as 0 | 1 | 2, e.target.value)}
               onFocus={(e) => e.target.select()}

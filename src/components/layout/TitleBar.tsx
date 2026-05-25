@@ -1,6 +1,6 @@
 import { useSuspensionStore } from '@/stores/suspensionStore'
 import { cn } from '@/lib/utils'
-import { Loader2, Save, FolderOpen, RotateCcw, Activity } from 'lucide-react'
+import { Loader2, Save, FolderOpen, RotateCcw, Activity, BoxSelect } from 'lucide-react'
 import type { Units } from '@/lib/types'
 
 interface TitleBarProps {
@@ -16,6 +16,11 @@ export function TitleBar({ backendReady, lastError }: TitleBarProps) {
   const solveAll     = useSuspensionStore((s) => s.solveAll)
   const units        = useSuspensionStore((s) => s.units)
   const setUnits     = useSuspensionStore((s) => s.setUnits)
+  const inputStep    = useSuspensionStore((s) => s.inputStep)
+  const setInputStep = useSuspensionStore((s) => s.setInputStep)
+
+  const hardpoints = useSuspensionStore((s) => s.hardpoints)
+  const setup      = useSuspensionStore((s) => s.setup)
 
   const handleSave = () => {
     const json = exportProject()
@@ -24,6 +29,28 @@ export function TitleBar({ backendReady, lastError }: TitleBarProps) {
     const a    = document.createElement('a')
     a.href     = url
     a.download = 'suspension.fsaesusp'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  /** Export hardpoints JSON for the Fusion 360 script */
+  const handleFusionExport = () => {
+    const payload = {
+      front_left:  hardpoints.front_left,
+      front_right: hardpoints.front_right,
+      rear_left:   hardpoints.rear_left,
+      rear_right:  hardpoints.rear_right,
+      setup: {
+        wheelbase_mm:   setup.wheelbase_mm,
+        front_track_mm: setup.front_track_mm,
+        rear_track_mm:  setup.rear_track_mm,
+      },
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href     = url
+    a.download = 'suspension_hardpoints.json'
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -76,7 +103,7 @@ export function TitleBar({ backendReady, lastError }: TitleBarProps) {
         <div className="w-px h-4 bg-violet-200/60 mx-1" />
 
         {/* Units toggle */}
-        <div className="flex rounded-md overflow-hidden border border-violet-200/80 h-6 mr-1">
+        <div className="flex rounded-md overflow-hidden border border-violet-200/80 h-6">
           {(['mm', 'in'] as Units[]).map((u) => (
             <button
               key={u}
@@ -93,6 +120,39 @@ export function TitleBar({ backendReady, lastError }: TitleBarProps) {
           ))}
         </div>
 
+        {/* Input step increment */}
+        <div className="flex items-center gap-1 ml-1 mr-1">
+          <span className="text-[9px] text-violet-400 font-medium">Δ</span>
+          <div className="flex rounded-md overflow-hidden border border-violet-200/80 h-6">
+            {(units === 'in'
+              ? [0.001, 0.01, 0.1, 0.5] as number[]
+              : [0.1, 0.5, 1, 5]   as number[]
+            ).map((s) => {
+              const label = s < 1 ? s.toString() : s.toFixed(0)
+              return (
+                <button
+                  key={s}
+                  onClick={() => setInputStep(s)}
+                  className={cn(
+                    'px-1.5 text-[9px] font-semibold transition-colors',
+                    inputStep === s
+                      ? 'bg-indigo-500 text-white'
+                      : 'text-violet-500 hover:bg-violet-50',
+                  )}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <ToolbarButton
+          icon={<BoxSelect size={13} />}
+          label="→ Fusion 360"
+          onClick={handleFusionExport}
+          title="Export hardpoints JSON for Fusion 360 SuspensionExport.py script"
+        />
         <ToolbarButton icon={<RotateCcw size={13} />} label="Defaults" onClick={resetToDefaults} />
 
         {/* Status indicator */}
@@ -110,17 +170,19 @@ function ToolbarButton({
   label,
   onClick,
   disabled = false,
+  title: titleProp,
 }: {
   icon: React.ReactNode
   label: string
   onClick: () => void
   disabled?: boolean
+  title?: string
 }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      title={label}
+      title={titleProp ?? label}
       className={cn(
         'flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium',
         'text-violet-600 hover:text-violet-900 hover:bg-violet-100/80',

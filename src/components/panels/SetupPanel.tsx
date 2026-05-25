@@ -19,6 +19,7 @@ export function SetupPanel() {
   const bodyMotion    = useSuspensionStore((s) => s.bodyMotion)
   const setBodyMotion = useSuspensionStore((s) => s.setBodyMotion)
   const units         = useSuspensionStore((s) => s.units)
+  const cgHighlighted = useSuspensionStore((s) => s.cgHighlighted)
 
   const handleMm = (field: string, mm: number) => {
     updateSetup({ [field]: mm } as never)
@@ -67,8 +68,8 @@ export function SetupPanel() {
         </div>
       </Section>
 
-      {/* Chassis dimensions */}
-      <Section icon={<Layers3 size={11} />} label="Chassis Geometry">
+      {/* Chassis dimensions — highlighted when CG sphere clicked in viewport */}
+      <Section icon={<Layers3 size={11} />} label="Chassis Geometry" highlight={cgHighlighted}>
         <DimRow
           label="Wheelbase"
           mm={setup.wheelbase_mm}
@@ -210,16 +211,19 @@ function Section({
   icon,
   label,
   children,
+  highlight = false,
 }: {
   icon: React.ReactNode
   label: string
   children: React.ReactNode
+  highlight?: boolean
 }) {
   return (
-    <div className="py-1.5">
+    <div className={cn('py-1.5 rounded-md transition-all duration-300', highlight && 'bg-amber-50 ring-1 ring-amber-300')}>
       <div className="flex items-center gap-1.5 px-3 pb-1">
-        <span className="text-violet-400">{icon}</span>
-        <span className="sidebar-section p-0">{label}</span>
+        <span className={highlight ? 'text-amber-500' : 'text-violet-400'}>{icon}</span>
+        <span className={cn('sidebar-section p-0', highlight && 'text-amber-700')}>{label}</span>
+        {highlight && <span className="text-[9px] text-amber-500 ml-1 animate-pulse">← CG here</span>}
       </div>
       {children}
     </div>

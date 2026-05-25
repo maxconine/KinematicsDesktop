@@ -11,6 +11,7 @@
 
 import { useSuspensionStore } from '@/stores/suspensionStore'
 import { cn, fmtDeg, fmt } from '@/lib/utils'
+import { mm2in } from '@/lib/types'
 import type { CornerMetrics, AxleMetrics, DynamicMetrics } from '@/lib/types'
 import { X } from 'lucide-react'
 import {
@@ -25,6 +26,7 @@ export function MetricsPanel() {
   const fullCar     = useSuspensionStore((s) => s.metrics.fullCar)
   const dynamic     = useSuspensionStore((s) => s.metrics.dynamic)
   const setMetrics  = useSuspensionStore((s) => s.setMetricsOpen)
+  const units       = useSuspensionStore((s) => s.units)
 
   const axle = activeTab === 'rear' ? rear : front
 
@@ -46,14 +48,14 @@ export function MetricsPanel() {
       <div className="flex-1 overflow-y-auto custom-scroll pb-4">
         {activeTab !== 'fullcar' && axle && (
           <>
-            <AxleSection title={activeTab === 'front' ? 'Front Axle' : 'Rear Axle'} axle={axle} isFront={activeTab === 'front'} />
+            <AxleSection title={activeTab === 'front' ? 'Front Axle' : 'Rear Axle'} axle={axle} isFront={activeTab === 'front'} units={units} />
           </>
         )}
 
         {activeTab === 'fullcar' && (
           <>
-            {front && <AxleSection title="Front Axle" axle={front} isFront />}
-            {rear  && <AxleSection title="Rear Axle"  axle={rear}  isFront={false} />}
+            {front && <AxleSection title="Front Axle" axle={front} isFront units={units} />}
+            {rear  && <AxleSection title="Rear Axle"  axle={rear}  isFront={false} units={units} />}
 
             {/* Anti-geometry */}
             {fullCar && (
@@ -77,26 +79,29 @@ export function MetricsPanel() {
 // Axle section (left + right corners)
 // ---------------------------------------------------------------------------
 
-function AxleSection({ title, axle, isFront }: { title: string; axle: AxleMetrics; isFront: boolean }) {
+function AxleSection({ title, axle, isFront, units }: { title: string; axle: AxleMetrics; isFront: boolean; units: string }) {
+  const fmtMm = (mm: number, dec = 1) =>
+    units === 'in' ? `${mm2in(mm).toFixed(2)}"` : `${mm.toFixed(dec)} mm`
+
   return (
     <>
       <Section label={title}>
         {/* Roll center */}
         <MetricRow
-          label="Roll Center Height"
-          value={`${axle.roll_center_height_mm.toFixed(1)} mm`}
-          sublabel={`${(axle.roll_center_height_mm / 25.4).toFixed(2)}"`}
-          target={[0, 80]}
-          actual={axle.roll_center_height_mm}
+          label="Roll Center Ht"
+          value={fmtMm(axle.roll_center_height_mm)}
+          sublabel={units === 'mm' ? `${mm2in(axle.roll_center_height_mm).toFixed(2)}"` : `${axle.roll_center_height_mm.toFixed(1)} mm`}
+          target={units === 'in' ? [0, 80/25.4] : [0, 80]}
+          actual={units === 'in' ? mm2in(axle.roll_center_height_mm) : axle.roll_center_height_mm}
         />
-        <MetricRow label="Track Width" value={`${axle.track_width_mm.toFixed(1)} mm`} />
+        <MetricRow label="Track Width" value={fmtMm(axle.track_width_mm)} />
       </Section>
 
       <Section label={`${title} — Left`}>
-        <CornerSection m={axle.left} isFront={isFront} />
+        <CornerSection m={axle.left} isFront={isFront} units={units} />
       </Section>
       <Section label={`${title} — Right`}>
-        <CornerSection m={axle.right} isFront={isFront} />
+        <CornerSection m={axle.right} isFront={isFront} units={units} />
       </Section>
     </>
   )
@@ -106,27 +111,40 @@ function AxleSection({ title, axle, isFront }: { title: string; axle: AxleMetric
 // Corner metrics
 // ---------------------------------------------------------------------------
 
-function CornerSection({ m, isFront }: { m: CornerMetrics; isFront: boolean }) {
+function CornerSection({ m, isFront, units }: { m: CornerMetrics; isFront: boolean; units: string }) {
+  const fmtMm = (mm: number) =>
+    units === 'in' ? `${mm2in(mm).toFixed(3)}"` : `${mm.toFixed(1)} mm`
+
   return (
     <>
       <MetricRow label="Camber"              value={fmtDeg(m.camber_deg)}            target={[-2, 0]}     actual={m.camber_deg} />
       <MetricRow label="Toe"                 value={fmtDeg(m.toe_deg)}               target={[0, 0.3]}    actual={m.toe_deg} />
       <MetricRow label="Caster"              value={fmtDeg(m.caster_deg)}            target={[3, 7]}      actual={m.caster_deg} sublabel={isFront ? '' : 'N/A for rear'} />
       <MetricRow label="KPI"                 value={fmtDeg(m.kpi_deg)}               target={[8, 12]}     actual={m.kpi_deg} />
-      <MetricRow label="Scrub Radius (ISO)"  value={`${m.scrub_radius_mm.toFixed(1)} mm`}     target={[10, 30]}    actual={m.scrub_radius_mm} />
-      <MetricRow label="Mechanical Trail"    value={`${m.mechanical_trail_mm.toFixed(1)} mm`}  target={[10, 25]}    actual={m.mechanical_trail_mm} />
-      <MetricRow label="Caster Offset (WC)"  value={`${m.caster_offset_at_wc_mm.toFixed(1)} mm`} />
-      <MetricRow label="Spindle Length"      value={`${m.spindle_length_mm.toFixed(1)} mm`} />
-      <MetricRow label="Steer Angle"         value={fmtDeg(m.steer_angle_deg)} />
+      <MetricRow
+        label="Scrub Radius"
+        value={fmtMm(m.scrub_radius_mm)}
+        target={units === 'in' ? [10/25.4, 30/25.4] : [10, 30]}
+        actual={units === 'in' ? mm2in(m.scrub_radius_mm) : m.scrub_radius_mm}
+      />
+      <MetricRow
+        label="Mech Trail"
+        value={fmtMm(m.mechanical_trail_mm)}
+        target={units === 'in' ? [10/25.4, 25/25.4] : [10, 25]}
+        actual={units === 'in' ? mm2in(m.mechanical_trail_mm) : m.mechanical_trail_mm}
+      />
+      <MetricRow label="Caster Offset" value={fmtMm(m.caster_offset_at_wc_mm)} />
+      <MetricRow label="Spindle Length" value={fmtMm(m.spindle_length_mm)} sublabel={`${mm2in(m.spindle_length_mm).toFixed(2)}"`} />
+      <MetricRow label="Steer Angle"   value={fmtDeg(m.steer_angle_deg)} />
       {isFront && (
-        <MetricRow label="Steering Torque" value={`${m.steering_torque_nm.toFixed(2)} Nm`} target={[0, 8]} actual={Math.abs(m.steering_torque_nm)} />
+        <MetricRow label="Steer Torque" value={`${m.steering_torque_nm.toFixed(2)} Nm`} target={[0, 8]} actual={Math.abs(m.steering_torque_nm)} />
       )}
 
       {/* Coordinate rows */}
       <div className="mt-1">
-        <CoordRow label="Contact Patch"     pt={m.contact_patch} />
-        <CoordRow label="KP Ground Pt"      pt={m.steering_axis_ground_pt} />
-        <CoordRow label="Instant Center"    pt={m.instant_center} />
+        <CoordRow label="Contact Patch"  pt={m.contact_patch}           units={units} />
+        <CoordRow label="KP Ground Pt"   pt={m.steering_axis_ground_pt} units={units} />
+        <CoordRow label="Instant Center" pt={m.instant_center}          units={units} />
       </div>
     </>
   )
@@ -261,12 +279,14 @@ function MetricRow({
   )
 }
 
-function CoordRow({ label, pt }: { label: string; pt: [number, number, number] }) {
+function CoordRow({ label, pt, units = 'mm' }: { label: string; pt: [number, number, number]; units?: string }) {
+  const f = (v: number) => units === 'in' ? mm2in(v).toFixed(2) : v.toFixed(1)
+  const u = units === 'in' ? '"' : ''
   return (
     <div className="flex items-center gap-1 px-2 py-0.5">
       <span className="text-[9px] text-violet-400/80 w-20 flex-none">{label}</span>
       <span className="font-mono text-[9px] text-violet-700">
-        [{pt[0].toFixed(1)}, {pt[1].toFixed(1)}, {pt[2].toFixed(1)}]
+        [{f(pt[0])}{u}, {f(pt[1])}{u}, {f(pt[2])}{u}]
       </span>
     </div>
   )

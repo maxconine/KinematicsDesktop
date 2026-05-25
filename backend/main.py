@@ -127,27 +127,33 @@ class SteerSweepRequest(BaseModel):
 
 
 class OptimizeTargetsData(BaseModel):
-    camber_deg:          Optional[float] = -1.0
+    # None = disabled (excluded from cost function)
+    camber_deg:          Optional[float] = None    # tied to KPI in simplified model
     caster_deg:          Optional[float] =  5.0
     kpi_deg:             Optional[float] = 10.0
-    scrub_radius_mm:     Optional[float] = 20.0
-    mechanical_trail_mm: Optional[float] = 15.0
-    toe_deg:             Optional[float] =  0.18
+    scrub_radius_mm:     Optional[float] = -20.0   # natural value at KPI=10°
+    mechanical_trail_mm: Optional[float] = -17.0   # natural value at caster=5°
+    toe_deg:             Optional[float] = None    # model artefact at zero steer
+    rc_height_mm:        Optional[float] = None
+    ic_distance_mm:      Optional[float] = None
     weight_camber:       float = 3.0
-    weight_caster:       float = 2.0
-    weight_kpi:          float = 2.0
-    weight_scrub:        float = 1.5
-    weight_trail:        float = 1.5
+    weight_caster:       float = 2.5
+    weight_kpi:          float = 3.0
+    weight_scrub:        float = 0.5
+    weight_trail:        float = 0.5
     weight_toe:          float = 2.0
+    weight_rc_height:    float = 2.0
+    weight_ic_dist:      float = 1.5
 
 
 class OptimizeCornerRequest(BaseModel):
     hardpoints:     HardpointData
     targets:        OptimizeTargetsData
     locked_joints:  list[str] = Field(default_factory=list)
-    is_left_side:   bool = True
-    max_delta_mm:   float = 30.0
-    max_iter:       int   = 500
+    is_left_side:   bool  = True
+    max_delta_mm:   float = 35.0
+    max_iter:       int   = 300
+    use_global:     bool  = True   # run differential_evolution first pass
 
 
 class AntiGeometryRequest(BaseModel):
@@ -282,7 +288,9 @@ def optimize_corner(req: OptimizeCornerRequest):
     targets = OptimizationTargets(**req.targets.model_dump())
     locked  = set(req.locked_joints)
     optimizer = SuspensionOptimizer(targets, locked, req.max_delta_mm)
-    opt_hp, scipy_result, metrics = optimizer.optimize(hp, req.is_left_side, req.max_iter)
+    opt_hp, scipy_result, metrics = optimizer.optimize(
+        hp, req.is_left_side, req.max_iter, req.use_global
+    )
 
     return {
         "optimized_hardpoints": dataclasses.asdict(opt_hp),

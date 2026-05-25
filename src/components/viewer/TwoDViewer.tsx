@@ -388,23 +388,118 @@ function AxleView({ hp, metrics, wheels, units, label }: AxleViewProps) {
       />
       <line x1={LBJ.x} y1={LBJ.y} x2={UBJ.x} y2={UBJ.y} stroke={C.upright} strokeWidth={2.8} strokeLinecap="round" />
 
-      {/* --- CONTACT PATCH marker --- */}
-      <ellipse cx={CPt.x} cy={CPt.y} rx={sc * tireW * 0.3} ry={4} fill={C.cp} opacity={0.35} />
-      <line x1={CPt.x - sc * tireW * 0.3} y1={CPt.y} x2={CPt.x + sc * tireW * 0.3} y2={CPt.y}
-        stroke={C.cp} strokeWidth={1.5} />
+      {/* ── IC / RC GEOMETRIC CONSTRUCTION (correct FVSA method) ──
+           Step 1: IC = intersection of:
+             Lower line: chassis A-arm midpoint (LAF/LAR avg) → LBJ, extended
+             Upper line: chassis A-arm midpoint (UAF/UAR avg) → UBJ, extended
+           Step 2: RC = where the line from IC through contact patch crosses the chassis CL (Y=0)
+      */}
+      {(() => {
+        // Midpoints of inboard chassis pickups
+        const lChassisX = (LAF.x + LAR.x) / 2
+        const lChassisY = (LAF.y + LAR.y) / 2
+        const uChassisX = (UAF.x + UAR.x) / 2
+        const uChassisY = (UAF.y + UAR.y) / 2
 
-      {/* --- ROLL CENTER --- */}
-      {rcHeight >= 0 && (
+        // Direction: inboard midpoint → ball joint
+        const lDX = LBJ.x - lChassisX, lDY = LBJ.y - lChassisY
+        const uDX = UBJ.x - uChassisX, uDY = UBJ.y - uChassisY
+
+        // Extend lines past ball joints toward IC region
+        const extF = 7
+        const lExtX = LBJ.x + lDX * extF,  lExtY = LBJ.y + lDY * extF
+        const uExtX = UBJ.x + uDX * extF,  uExtY = UBJ.y + uDY * extF
+
+        // ── IC = line-line intersection (SVG space) ──
+        const x1=lChassisX, y1=lChassisY, x2=lExtX, y2=lExtY
+        const x3=uChassisX, y3=uChassisY, x4=uExtX, y4=uExtY
+        const denom = (x1-x2)*(y3-y4) - (y1-y2)*(x3-x4)
+
+        let icCalc: { x: number; y: number } | null = null
+        if (Math.abs(denom) > 0.1) {
+          const t = ((x1-x3)*(y3-y4) - (y1-y3)*(x3-x4)) / denom
+          icCalc = { x: x1 + t*(x2-x1), y: y1 + t*(y2-y1) }
+        }
+
+        // ── RC = line from IC through contact-patch, intersect chassis CL (x = sy2(0)) ──
+        // Contact patch SVG position: same Y as wheel center, Z=0 (ground)
+        const cpX = CPt.x   // already computed above
+        const cpY = groundY // contact patch is on the ground line
+
+        let rcOnCL: { x: number; y: number } | null = null
+        if (icCalc) {
+          const icToCpDX = cpX - icCalc.x
+          const icToCpDY = cpY - icCalc.y
+          const clX = sy2(0)
+          if (Math.abs(icToCpDX) > 0.1) {
+            const t3 = (clX - icCalc.x) / icToCpDX
+            rcOnCL = { x: clX, y: icCalc.y + t3 * icToCpDY }
+          }
+        }
+
+        // RC height in mm = how far rcOnCL is above the ground line
+        const rcHeightCalcMm = rcOnCL ? Math.abs(rcOnCL.y - groundY) / sc : 0
+
+        return (
+          <g>
+            {/* Lower wishbone construction line (inboard midpoint → LBJ → beyond IC) */}
+            <line x1={lChassisX} y1={lChassisY} x2={lExtX} y2={lExtY}
+              stroke={C.lowerArm} strokeWidth={0.9} strokeDasharray="7,4" opacity={0.65} />
+
+            {/* Upper wishbone construction line (inboard midpoint → UBJ → beyond IC) */}
+            <line x1={uChassisX} y1={uChassisY} x2={uExtX} y2={uExtY}
+              stroke={C.upperArm} strokeWidth={0.9} strokeDasharray="7,4" opacity={0.65} />
+
+            {/* IC marker */}
+            {icCalc && (
+              <g>
+                <circle cx={icCalc.x} cy={icCalc.y} r={5.5}
+                  fill={C.ic} stroke="white" strokeWidth={1} />
+                <text x={icCalc.x} y={icCalc.y} textAnchor="middle" dominantBaseline="central"
+                  fontSize={5.5} fill="white" fontWeight="bold">IC</text>
+              </g>
+            )}
+
+            {/* RC construction: line from IC through contact patch to centerline */}
+            {icCalc && rcOnCL && (
+              <g>
+                {/* IC → beyond RC (extrapolated line) */}
+                <line x1={icCalc.x} y1={icCalc.y} x2={rcOnCL.x} y2={rcOnCL.y}
+                  stroke={C.rc} strokeWidth={0.9} strokeDasharray="5,3" opacity={0.7} />
+                {/* Contact patch point on this line */}
+                <circle cx={cpX} cy={cpY} r={3.5}
+                  fill={C.cp} stroke={C.rc} strokeWidth={0.8} />
+
+                {/* RC dot on centerline */}
+                {Math.abs(rcOnCL.y - groundY) < (H - 2 * MARGIN) && (
+                  <g>
+                    <DashLine x1={rcOnCL.x} y1={rcOnCL.y} x2={rcOnCL.x} y2={groundY} color={C.rc} />
+                    <circle cx={rcOnCL.x} cy={rcOnCL.y} r={5.5}
+                      fill={C.rc} stroke="white" strokeWidth={1} />
+                    <text x={rcOnCL.x} y={rcOnCL.y}
+                      textAnchor="middle" dominantBaseline="central"
+                      fontSize={5.5} fill="white" fontWeight="bold">RC</text>
+                    {/* RC label box */}
+                    <rect x={rcOnCL.x + 8} y={rcOnCL.y - 13} width={66} height={22}
+                      fill="white" stroke={C.rc} strokeWidth={0.7} rx={2} />
+                    <text x={rcOnCL.x + 12} y={rcOnCL.y - 5} fontSize={7} fill={C.rc}
+                      style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                      RC: {fmt(rcHeightCalcMm, units)}{units === 'in' ? '"' : 'mm'}
+                    </text>
+                    <text x={rcOnCL.x + 12} y={rcOnCL.y + 6} fontSize={6.5} fill={C.rc}
+                      style={{ fontFamily: 'monospace' }}>on CL (IC→CP)</text>
+                  </g>
+                )}
+              </g>
+            )}
+          </g>
+        )
+      })()}
+
+      {/* --- ROLL CENTER (from solver metrics) — fallback if available --- */}
+      {rcHeight > 5 && rcPt && (
         <g>
-          {/* dashed vertical from RC to ground */}
-          <DashLine x1={rcSvgY} y1={rcSvgZ} x2={rcSvgY} y2={groundY} color={C.rc} />
-          {/* dashed horizontal from chassis CL to RC */}
-          <DashLine x1={sy2(0)} y1={rcSvgZ} x2={rcSvgY} y2={rcSvgZ} color={C.rc} />
-          {/* RC marker */}
-          <circle cx={rcSvgY} cy={rcSvgZ} r={5.5} fill={C.rc} stroke="white" strokeWidth={1} />
-          <text x={rcSvgY} y={rcSvgZ} textAnchor="middle" dominantBaseline="central"
-            fontSize={6} fill="white" stroke="none" fontWeight="bold">RC</text>
-          {/* RC coordinates label */}
+          <DashLine x1={rcSvgY} y1={rcSvgZ} x2={rcSvgY} y2={groundY} color={`${C.rc}60`} />
           <rect
             x={rcSvgY + 8} y={rcSvgZ - 13}
             width={units === 'in' ? 68 : 72} height={22}
@@ -412,23 +507,12 @@ function AxleView({ hp, metrics, wheels, units, label }: AxleViewProps) {
           />
           <text x={rcSvgY + 12} y={rcSvgZ - 6} fontSize={7.5} fill={C.rc} stroke="none"
             style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-            Y={fmt(rcPt ? rcPt[1] : 0, units)} {units}
+            RC Z={fmt(rcHeight, units)}
           </text>
           <text x={rcSvgY + 12} y={rcSvgZ + 4} fontSize={7.5} fill={C.rc} stroke="none"
             style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-            Z={fmt(rcHeight, units)} {units}
+            Y={fmt(rcPt[1], units)}
           </text>
-        </g>
-      )}
-
-      {/* --- INSTANT CENTER (if in-frame) --- */}
-      {icSvg && (
-        <g>
-          <DashLine x1={LBJ.x} y1={LBJ.y} x2={icSvg.x} y2={icSvg.y} color={C.ic} />
-          <DashLine x1={UBJ.x} y1={UBJ.y} x2={icSvg.x} y2={icSvg.y} color={C.ic} />
-          <circle cx={icSvg.x} cy={icSvg.y} r={5} fill={C.ic} stroke="white" strokeWidth={1} />
-          <text x={icSvg.x} y={icSvg.y} textAnchor="middle" dominantBaseline="central"
-            fontSize={5.5} fill="white" fontWeight="bold">IC</text>
         </g>
       )}
 

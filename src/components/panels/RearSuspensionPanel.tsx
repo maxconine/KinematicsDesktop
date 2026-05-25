@@ -11,18 +11,22 @@ import { SuspensionAccordion } from './SuspensionAccordion'
 import { TargetsEditor }       from './TargetsEditor'
 import { OptimizeButton }      from './OptimizeButton'
 import { cn } from '@/lib/utils'
-import { Settings2 } from 'lucide-react'
+import { Settings2, Focus } from 'lucide-react'
 
 type Tab = 'setup' | 'targets'
 
 export function RearSuspensionPanel() {
   const [activeTab, setActiveTab] = useState<Tab>('setup')
   const corner = 'rear_left' as const
-  const selectedJoint = useSuspensionStore((s) => s.selectedJoint)
+  const selectedJoint  = useSuspensionStore((s) => s.selectedJoint)
+  const isolateAxle    = useSuspensionStore((s) => s.isolateAxle)
+  const setIsolateAxle = useSuspensionStore((s) => s.setIsolateAxle)
 
   useEffect(() => {
     if (selectedJoint?.axle === 'rear') setActiveTab('setup')
   }, [selectedJoint])
+
+  const isolated = isolateAxle === 'rear'
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -33,6 +37,20 @@ export function RearSuspensionPanel() {
             <Settings2 size={11} className="text-indigo-600" />
           </div>
           <span className="text-xs font-semibold text-violet-900">Rear Suspension</span>
+          <div className="flex-1" />
+          <button
+            onClick={() => setIsolateAxle(isolated ? null : 'rear')}
+            title={isolated ? 'Show full car' : 'Isolate rear axle in viewport'}
+            className={cn(
+              'flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium transition-colors',
+              isolated
+                ? 'bg-indigo-600 text-white'
+                : 'text-indigo-400 hover:text-indigo-700 hover:bg-indigo-100',
+            )}
+          >
+            <Focus size={10} />
+            {isolated ? 'Isolated' : 'Isolate'}
+          </button>
         </div>
       </div>
 
